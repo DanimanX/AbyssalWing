@@ -1,0 +1,17 @@
+# Godot 4 cache & local build artifacts
+.godot/
+build/
+*.translation
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+
+# PortMaster runtime logs & local save data
+portmaster/abyssalwing/savedata/
+portmaster/abyssalwing/log.txt
+
+# OS
+.DS_Store
+Thumbs.db

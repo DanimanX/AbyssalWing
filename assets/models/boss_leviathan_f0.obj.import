@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bcmcxg5inuy0r"
+path="res://.godot/imported/boss_leviathan_f0.obj-224005538985d1a9efca7b2bd36b1851.mesh"
+
+[deps]
+
+files=["res://.godot/imported/boss_leviathan_f0.obj-224005538985d1a9efca7b2bd36b1851.mesh"]
+
+source_file="res://assets/models/boss_leviathan_f0.obj"
+dest_files=["res://.godot/imported/boss_leviathan_f0.obj-224005538985d1a9efca7b2bd36b1851.mesh", "res://.godot/imported/boss_leviathan_f0.obj-224005538985d1a9efca7b2bd36b1851.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

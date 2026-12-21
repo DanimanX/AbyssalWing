@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cc2vlao7t3rn"
+path="res://.godot/imported/great_thing_3d.obj-9d99b922a0739f46fe3e3edfaa1b334e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/great_thing_3d.obj-9d99b922a0739f46fe3e3edfaa1b334e.mesh"]
+
+source_file="res://assets/models/great_thing_3d.obj"
+dest_files=["res://.godot/imported/great_thing_3d.obj-9d99b922a0739f46fe3e3edfaa1b334e.mesh", "res://.godot/imported/great_thing_3d.obj-9d99b922a0739f46fe3e3edfaa1b334e.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

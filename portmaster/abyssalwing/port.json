@@ -1,0 +1,37 @@
+{
+  "version": 3,
+  "name": "abyssalwing.zip",
+  "items": [
+    "AbyssalWing.sh",
+    "abyssalwing"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "Abyssal Wing",
+    "porter": [
+      "Abyssal Wing Dev"
+    ],
+    "desc": "Biomechanical space shoot-'em-up inspired by Darius Gaiden with cycling color palettes, branching zones, and giant metallic fish bosses. Built lightweight for H700 handhelds.",
+    "desc_md": null,
+    "inst": "Export abyssalwing.pck from Godot 4 (GL Compatibility) into ports/abyssalwing/abyssalwing.pck.",
+    "inst_md": null,
+    "genres": [
+      "arcade",
+      "action"
+    ],
+    "image": null,
+    "rtr": false,
+    "exp": false,
+    "runtime": [
+      "weston_pkg_0.2.squashfs",
+      "godot_4.3.squashfs"
+    ],
+    "reqs": [
+      "opengl",
+      "!lowres"
+    ],
+    "arch": [
+      "aarch64"
+    ]
+  }
+}
