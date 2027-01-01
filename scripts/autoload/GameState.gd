@@ -25,6 +25,21 @@ const ZONE_ORDER: Array[String] = [
 # Authentic Darius Gaiden 28-Zone Data Table (6 animated 3D bosses + late-stage variants + 6 color themes!)
 var ZONES: Dictionary = {}
 
+const ZONE_MUSIC := [
+	"stage1",
+	"stage2", "zone_c",
+	"stage3", "zone_e", "zone_f",
+	"stage4", "zone_h", "zone_i", "zone_j",
+	"stage5", "zone_l", "zone_m", "zone_n", "zone_o",
+	"stage6", "zone_q", "zone_r", "zone_s", "zone_t", "zone_u",
+	"stage7", "zone_w", "zone_x", "zone_y", "zone_z", "zone_z_prime", "zone_v_prime",
+]
+const BOSS_MUSIC := {
+	"coelacanth": "boss", "anemone": "boss_anemone", "urchin": "boss_urchin",
+	"lobster": "boss_lobster", "kraken": "boss_kraken", "manta": "boss_manta",
+	"leviathan": "final",
+}
+
 const WEAPONS := ["VULCAN","LASER","WAVE","HUNTER","NAPALM","THUNDER","ORBIT","PHOTON"]
 var weapon := 0
 var speed_index := 1
@@ -133,7 +148,8 @@ func _build_28_zone_pyramid() -> void:
 				"boss_hp": int(2550 + r * 665 + k * 65),
 				"difficulty": 1.12 + float(r) * 0.19 + float(k) * 0.02,
 				"duration": 240.0 * [66,68,64,72,66,70,76][r] / [176,184,168,192,178,186,200][r],
-				"bgm": "stage%d" % round_num,
+				"bgm": ZONE_MUSIC[idx],
+				"boss_bgm": BOSS_MUSIC[sp[1]],
 			}
 			idx += 1
 

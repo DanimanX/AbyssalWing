@@ -2,8 +2,26 @@ extends Node
 
 ## Lightweight retro audio manager with pooled SFX channels & click-free Ogg looping.
 
-const TRACKS := ["title","stage1","stage2","stage3","stage4","stage5","stage6","stage7","warning","boss","final","ending","continue","clear"]
-const NAMES := ["ABYSSAL WING","STEEL HORIZON","CRIMSON CURRENT","MECHANICAL DEPTHS","NEON GRAVEYARD","LEVIATHAN RISING","BLACK OCEAN","LAST DIVE","PREDATOR WARNING","TITANIUM FANGS","BIOLOGICAL NIGHTMARE","OCEAN OF VICTORY","ONE MORE CREDIT","MISSION COMPLETE"]
+var TRACKS: Array = ["title"] + GameState.ZONE_MUSIC + [
+	"boss", "boss_anemone", "boss_urchin", "boss_lobster", "boss_kraken",
+	"boss_manta", "final", "route", "warning", "continue", "gameover", "clear", "ending",
+]
+const NAMES := [
+	"ABYSSAL WING",
+	"A  STEEL HORIZON",
+	"B  CRIMSON CURRENT", "C  GLASS TRENCH",
+	"D  MECHANICAL DEPTHS", "E  FLOODED HALLS", "F  RIFT SIGNAL",
+	"G  NEON GRAVEYARD", "H  AFTERIMAGE", "I  MAGMA RUN", "J  GLACIAL VEIL",
+	"K  LEVIATHAN RISING", "L  PLASMA FORGE", "M  STARFALL", "N  ACID RAIN", "O  DARK TIDE",
+	"P  BLACK OCEAN", "Q  CHROME SKYLINE", "R  VIOLET SHIFT", "S  HYPERDIVE",
+	"T  SULFUR STORM", "U  SILENT ORBIT",
+	"V  LAST DIVE", "W  GALE FORCE", "X  TOTAL ECLIPSE", "Y  REDLINE",
+	"Z  ABYSSAL GATE", "Z' CORE BREACH", "V' OMEGA LIGHT",
+	"TITANIUM FANGS", "PETAL CYCLONE", "BRIAR CROWN", "SCISSOR LOCK",
+	"SPIRAL MAW", "LIGHTNING WINGS", "BIOLOGICAL NIGHTMARE",
+	"FORKED CURRENT", "PREDATOR WARNING", "ONE MORE CREDIT", "SIGNAL LOST",
+	"MISSION COMPLETE", "OCEAN OF VICTORY",
+]
 const SFX_CHANNELS := 10
 
 var _bgm_player: AudioStreamPlayer
@@ -65,7 +83,7 @@ func _preload_audio() -> void:
 
 	for key in TRACKS:
 		var stream := load("res://assets/audio/bgm_%s.ogg" % key) as AudioStreamOggVorbis
-		stream.loop = key not in ["clear", "warning", "continue"]
+		stream.loop = key not in ["clear", "warning", "continue", "gameover"]
 		_bgm_streams[key] = stream
 
 

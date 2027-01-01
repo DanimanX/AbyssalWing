@@ -1,144 +1,256 @@
-"""Original FM metal / arcade dance score. Run with numpy and soundfile from any directory."""
-from pathlib import Path
+"""Original Game Gear-style score. Render with libgme, NumPy and SoundFile."""
+from functools import lru_cache
+import math
+import struct
+
 import numpy as np
-import soundfile as sf
+from chip_audio import ROOT, SR, master, render
 
-OUT = Path(__file__).resolve().parents[1] / "assets/audio"
-SR = 22050
-# ID, BPM, bars, tonic, chord degrees, lead contour, rhythm mask
-SONGS = [
-    ("title",156,40,40,"05463245","02467542",0x9595),
-    ("stage1",176,66,40,"00536451","02475231",0x9b99),
-    ("stage2",184,68,38,"05304625","42035674",0xb4b5),
-    ("stage3",168,64,36,"01045016","07532124",0x9393),
-    ("stage4",192,72,41,"06230154","43210765",0xdb55),
-    ("stage5",178,66,39,"03405261","25764231",0x955b),
-    ("stage6",186,70,37,"01543041","31207453",0x9975),
-    ("stage7",200,76,40,"06350451","67452310",0xbb5b),
-    ("warning",160,2,36,"01","01010101",0x1111),
-    ("boss",194,56,38,"01036154","01765432",0xbdb5),
-    ("final",202,64,36,"01462051","76530241",0xddbb),
-    ("ending",152,48,43,"03524650","02456742",0x5151),
-    ("continue",120,6,38,"654310","75432021",0x1111),
-    ("clear",174,3,43,"450","02467547",0x1515),
-]
-rng = np.random.default_rng(2612)
-tau = np.pi * 2
+OUT = ROOT / "assets/audio"
+PSG, FM = 3579545, 7670454
 
-def render(name, bpm, bars, key, chords, hook, mask):
-    step = SR * 15 / bpm
-    mix = np.zeros(round(bars * 16 * step))
-    scale = [0, 1 if name in ('boss','final','stage6','warning') else 2,
-             4 if name in ('clear','ending') else 3, 5, 7, 8, 10]
+# Each digit or letter starts a scale degree, dots hold and dashes rest.
+# The first four bars carry the main theme, the next four its answer.
+SONGS = {
+    "title": (156,40,41,"02563410",
+        "0..2 4.5. 9... 7..4 6..3 2... 4.7. 8.6. 5... 2.3. 4..6 9... 8.5. 4..1 0... ---- "
+        "b..9 7..5 4.2. 5... 6.7. 4..3 1... -2.3 4..5 8... 7..4 6.3. 2... 1..4 7... ...."),
+    "stage1": (176,66,38,"03450624",
+        "2.4. 7..2 -5.4 2..0 3..7 8.5. 4... -3.2 5.9. 8..5 6..4 3.1. 0... 2..4 6.4. -1.4 "
+        "9..b a... -7.9 5..2 8.6. 4..8 7... ..56 7.4. 3..1 2.5. 4..2 1..3 6.8. 7... ----"),
+    "stage2": (184,68,41,"50431642",
+        "-5.2 4..7 9.5. 7... 4.0. 2..4 -5.3 1..4 8..5 -3.5 7..6 4.2. 1..3 5..6 4... --23 "
+        "4... 7.6. 5..3 -8.7 9..5 6.8. a... 9..6 5.7. 4..1 3..5 2... 4..2 0... -0.2 3.4."),
+    "stage3": (168,64,37,"01630451",
+        "0.4. 1.0. -6.. 3..1 4... 3.1. 0..6 7.6. 1..5 3.1. 4..0 -4.5 6.3. 1... 0..0 0341 "
+        "8... 6..4 3..5 7... 9.6. -4.1 3.6. 5..3 4... -7.6 3.1. 5..1 0..3 4..1 0... ----"),
+    "stage4": (192,72,40,"32560415",
+        "3..5 7.3. 9... 8.6. 2..4 6.8. 7..4 -2.1 0.5. 4..7 8.9. 5... 6..4 -2.5 3... 1.2. "
+        "7... 4.2. 3..5 8..9 b.8. 6... -4.6 9.5. 4..8 7..3 2.6. 4..1 0..4 5.7. 9... ..75"),
+    "stage5": (178,66,43,"05234163",
+        "7... -5.2 4.7. 6..2 3.1. 5... 4..0 2.5. 9..4 7... -6.7 8..5 4.1. 2..6 3... .... "
+        "2..5 4..1 0... -2.4 5..7 a... 9.5. 6..4 3.8. 7..4 2..5 6... 8..7 4.2. 0... --24"),
+    "stage6": (186,70,39,"03106451",
+        "1..0 3..4 0.6. 5..3 4.7. 6..0 1... -3.4 8..4 5.1. 6... 4..3 1.4. -3.1 0... 0403 "
+        "7.8. a..6 4... 1.3. 5..8 6..3 0.1. 4... 6..7 8.5. 3..4 1... 3..1 0... -0.4 6.4."),
+    "stage7": (200,76,38,"05423064",
+        "0..7 4.2. 5..9 7.4. 6.8. 4..1 2... -2.4 5..9 a.7. 8..4 2.1. 0.3. 5..6 7... 6421 "
+        "9.7. 5.4. 8... -9.a b..7 6.8. 9.4. 5... 7..3 4..6 8.4. 2..4 6..1 0... ..24 5679"),
+    "warning": (160,2,37,"01010101","1... 0.1. 5... ---- 1... 0.1. 8..8 8..."),
+    "boss": (194,56,40,"06104315",
+        "4.1. 0..4 7..1 0.3. 6... 3..0 1.5. 4..1 0.6. 4.0. -8.6 3..1 4.3. 1..0 0... -013 "
+        "7..4 8.7. 6..1 3... 1..4 6..5 3.0. 1..3 4... 7.8. 6.3. 4..0 1... 0..3 1.0. -0.1"),
+    "final": (202,64,36,"01450361",
+        "1.4. 6..0 3.4. 0..1 5.3. 6..8 7... 4.1. 0..4 7.6. 3..1 8.6. 4..3 1..0 0.1. -3.4 "
+        "b..8 6.7. 4... 1.4. 6..9 7..3 4.1. 0... 8.4. 6..3 1.5. 4..1 0..1 3.6. 7... 6431"),
+    "ending": (152,48,41,"03245140",
+        "4... ..2. 5..7 9... 8..5 6... 4... -1.2 3... 5.8. 7..4 2... 1..3 2... 0... .... "
+        "7..9 b... 9..5 7... 6... -4.3 2.4. 5... 8..6 4... 3..1 2.5. 4... 2..1 0... ...."),
+    "continue": (120,6,40,"35241000","3... -1.3 5..2 4... 1..4 2... 0... ...."),
+    "clear": (174,3,41,"34000000","2..4 7.9. 5... -3.5 8.6. 4..1 2.4. 7..9 b... .... 7... ----"),
+}
 
-    def note(degree):
-        return key + scale[degree % 7] + 12 * (degree // 7)
 
-    def play(i, length, pitch, voice, gain):
-        start = round(i * step)
-        buf = mix[start:round((i + length) * step)]
-        t = np.arange(len(buf)) / SR
-        env = np.clip(np.minimum(t * 950, (len(buf)/SR - t)*190), 0, 1)
-        f = 440 * 2**((pitch - 69)/12)
-        p = tau * f * t
-        if voice == 'guitar':
-            mod = np.sin(2*p + 1.3*np.sin(3*p)) * (1.6 + np.exp(-40*t))
-            x = np.tanh(2.7*np.sin(p + mod + .6*np.sin(p))) * np.exp(-8*t)
-        elif voice == 'bass':
-            x = np.sin(p + 1.85*np.sin(2*p)*np.exp(-21*t)) + .24*np.sin(2*p)
-        elif voice == 'lead':
-            p += .33*np.sin(35*t) - 1.5*np.exp(-60*t)
-            x = np.sin(p + np.sin(2*p + .5*np.sin(3*p))*(.6+np.exp(-24*t)))
-        elif voice == 'stab':
-            x = np.sin(p + 1.9*np.sin(p)*np.exp(-8*t))*np.exp(-6*t)
-        elif voice == 'psg':
-            divider = round(3579545/(32*f))
-            x = np.sign(np.sin(tau*3579545/(32*divider)*t))*np.exp(-14*t)
-        elif voice == 'kick':
-            x = np.sin(tau*(51*t + 2.4*(1-np.exp(-65*t))))*np.exp(-21*t)
-        else:
-            noise = rng.uniform(-1, 1, len(t))
-            if voice == 'snare':
-                x = (noise + .65*np.sin(tau*181*t))*np.exp(-16*t)
-            else:
-                x = np.diff(noise, prepend=0)*np.exp(-47*t)
-        buf += x * gain * env
+# Branch themes use the same bar count and BPM as the first route of each
+# stage. Each row supplies a key, bass progression, two phrases and a groove.
+BRANCHES = {
+    "c": (2, 38, "25304165", "25987534", "86413642", 2),
+    "e": (3, 41, "04253146", "40752964", "73415820", 0),
+    "f": (3, 36, "06314051", "03614785", "a8743610", 3),
+    "h": (4, 42, "36205143", "38652794", "475a9364", 1),
+    "i": (4, 38, "01536421", "01451736", "85741031", 3),
+    "j": (4, 43, "52403614", "597458b7", "84631542", 2),
+    "l": (5, 40, "03415264", "04376851", "31872460", 1),
+    "m": (5, 37, "50241635", "57248635", "97425310", 2),
+    "n": (5, 41, "41635024", "41658379", "a8264173", 0),
+    "o": (5, 36, "16043501", "16408135", "53164710", 3),
+    "q": (6, 42, "02514360", "02497854", "68945720", 1),
+    "r": (6, 38, "30526145", "37529064", "58496315", 2),
+    "s": (6, 40, "06431524", "07415268", "97541632", 0),
+    "t": (6, 35, "01361450", "01763045", "64153810", 3),
+    "u": (6, 43, "50263415", "5974a867", "64275310", 2),
+    "w": (7, 40, "02634510", "04679352", "73841620", 0),
+    "x": (7, 37, "41623051", "41864302", "13574610", 3),
+    "y": (7, 41, "30514623", "37502489", "b8476531", 1),
+    "z": (7, 36, "10546301", "10465876", "43170521", 3),
+    "z_prime": (7, 39, "03264501", "07431852", "96357420", 0),
+    "v_prime": (7, 43, "05364210", "09745b86", "a7596420", 2),
+}
+BATTLES = {
+    "anemone": (182,48,41,"04135624","04758136","85362041",1),
+    "urchin": (188,52,36,"06314510","06134715","83041650",3),
+    "lobster": (198,60,39,"02140356","07241530","68410321",0),
+    "kraken": (174,48,37,"16053421","16407135","74856130",2),
+    "manta": (204,64,42,"30415264","3754b926","64839521",1),
+}
 
-    # Two-bar calls and answers. Each digit selects a scale degree in the
-    # song's own motif. Dots sustain, dashes leave room for bass and drums.
-    phrases = [
-        ("0..-12..-3.4..5.", "6.7.4...2..-1.0."),
-        ("-0.1..2.3...-45.", "6..5.4.-3.2.1..."),
-        ("0...-1.2..3..4.-", "-56.7..4.2..0..."),
-        ("01.2.-3.4..56.7.", "6...5.3.-4.2.1.."),
-        ("0..12.-34...-56.", "7.6..5.4..-32.1."),
-    ]
-    style = [entry[0] for entry in SONGS].index(name) % len(phrases)
-    dance = name in ("stage2", "stage4", "stage6", "title", "continue")
-    heavy = name in ("boss", "final", "stage7", "stage3")
+
+def phrases(a, b, groove):
+    # Each pattern addresses eight notes across two bars. The second half
+    # answers the opening with a new rhythm and a different cadence.
+    patterns = (
+        "0.1. 2..3 -4.5 6..7 4.6. 5.3. 2... -1.0",
+        "-0.1 3.2. 4..5 7.6. 5... 2..4 -1.3 0...",
+        "0... 2..1 3... -4.6 7..5 6.4. 2..1 0...",
+        "01.0 2.30 4..5 6.7. 3.4. 1..2 0.0. -125",
+    )
+
+    def play(notes, beat):
+        return "".join(notes[int(c)] if c.isdigit() else c for c in patterns[beat%4])
+
+    return play(a,groove)+play(b,groove+1)+play(a,groove+2)+play(b,groove+3)
+
+
+for zone, (stage, key, roots, a, b, groove) in BRANCHES.items():
+    bpm, bars = SONGS[f"stage{stage}"][:2]
+    SONGS[f"zone_{zone}"] = bpm, bars, key, roots, phrases(a,b,groove)
+for boss, (bpm, bars, key, roots, a, b, groove) in BATTLES.items():
+    SONGS[f"boss_{boss}"] = bpm, bars, key, roots, phrases(a,b,groove)
+
+SONGS["route"] = (144,16,43,"03512450",
+    "2..4 5... 7..9 8.5. 4... 1..3 2... ---- 5..7 9..5 8.6. 4... 3..1 2.4. 0... ....")
+SONGS["gameover"] = (108,4,36,"54105410",
+    "9... 7..5 4... .... 6..4 3... 1... ..3. 4... 1.0. 3... 1... 0... .... .... ----")
+
+
+def vgm(commands, samples, fm=False):
+    header = bytearray(64)
+    header[:4] = b"Vgm "
+    struct.pack_into("<III", header, 4, 61+len(commands), 0x150, PSG)
+    struct.pack_into("<I", header, 24, samples)
+    struct.pack_into("<HB", header, 40, 9, 16)
+    struct.pack_into("<I", header, 44, FM if fm else 0)
+    struct.pack_into("<I", header, 52, 12)
+    return bytes(header)+commands+b"\x66"
+
+
+def wait(n):
+    return struct.pack("<BH", 0x61, n)
+
+
+@lru_cache(None)
+def bass_sample(midi):
+    # YM2612 channel 1, algorithm 4. Two operator pairs provide a round
+    # fundamental and a shorter picked harmonic audible on small speakers.
+    commands = bytearray()
+
+    def reg(addr, value):
+        commands.extend((0x52, addr, value))
+
+    reg(0x28, 0)
+    reg(0xb0, 0x14)
+    reg(0xb4, 0xc0)
+    for slot, mult, level, decay in [(0,1,26,20),(8,1,7,6),(4,3,22,22),(12,2,19,14)]:
+        for addr, value in [(0x30,mult),(0x40,level),(0x50,31),(0x60,decay),
+                            (0x70,4),(0x80,0x6f),(0x90,0)]:
+            reg(addr+slot, value)
+    block = midi//12-1
+    fnum = round(hz(midi)*144*2**(21-block)/FM)
+    reg(0xa4, block*8 + (fnum>>8))
+    reg(0xa0, fnum & 255)
+    reg(0x28, 0xf0)
+    length = SR//2
+    commands.extend(wait(length))
+    sample = render(vgm(commands, length, True))
+    return sample/max(.001, np.max(np.abs(sample)))
+
+
+def hz(midi):
+    return 440*2**((midi-69)/12)
+
+
+def write_psg(stream, channel, midi, attenuation):
+    if midi is not None:
+        div = max(1, min(1023, round(PSG/(32*hz(midi)))))
+        stream.extend((0x50, 0x80+32*channel+div%16, 0x50, div>>4))
+    stream.extend((0x50, 0x90+32*channel+min(15,attenuation)))
+
+
+def compose(name, bpm, bars, key, roots, melody):
+    line = melody.replace(" ", "")
+    assert len(line)%16 == 0
+    scale = (0,1 if name in ("stage3","stage6","boss","final","warning") else 2,
+             4 if name in ("route","clear","ending") else 3,5,7,9 if name in ("route","ending","stage2") else 8,10)
+    def pitch(degree):
+        return key + 12*(degree//7) + scale[degree%7]
+
+    step = SR*15/bpm
+    length = round(bars*16*step)
+    low = np.zeros(length)
+    stream = bytearray([0x4f,0xff])
+    lead = None
+    age = 0
+    hard = name.startswith("boss_") or name in ("boss","final","stage3","stage7")
     for bar in range(bars):
-        section = int(bar*8/bars)
-        root = int(chords[bar % len(chords)])
-        solo = section in (4, 5)
-        breakbeat = section == 3 and bars > 8
-        chorus = section in (2, 6, 7)
-        line = phrases[(style + int(chorus) + 2*int(solo)) % len(phrases)][bar%2]
-        if name == "warning":
-            line = "0...----1...----"
-        if name == "clear":
-            line = ("0.1.2..3.4..5...", "6..5.4..3.2.1...", "0...........----")[bar]
-        for s in range(16):
-            i = bar*16+s
-            if dance and s%2:
-                i += .1
-            fill = bar%8 == 7 and s >= 12
-            if fill:
-                play(i,1,0,"snare",.18+.07*(s-12))
-            elif s in ((8,) if breakbeat else (4,12)):
-                play(i,3,0,"snare",.40)
-            if s in ((0,10) if breakbeat else (0,4,8,12) if dance else (0,3,6,8,10,14)):
-                play(i,2.5,0,"kick",.62)
-            if heavy and solo and s%2 and s<12:
-                play(i,1,0,"kick",.36)
-            if s%2 == 0 and not breakbeat:
-                play(i,1.6,0,"hat",.17 if s%4 else .07)
-            bass = (0,3,6,7,10,12,14) if dance else (0,2,4,7,8,11,14)
-            if s in bass:
-                d = root + (4 if s==7 else -1 if s==14 and bar%2 else 0)
-                play(i, .88 if s in (6,7) else 1.85, note(d)-(0 if s in (3,11) else 12),"bass",.31)
-            if not breakbeat and (mask & (1<<s)) and (not dance or chorus or s%4==0):
-                length = 1.8 if chorus and s%4==0 else .82
-                play(i,length,note(root),"guitar",.21 if heavy else .15)
-                play(i,length,note(root)+7,"guitar",.13)
-            if s in ((2,6,10,14) if dance else (2,11)) and not solo:
-                for d in (2,4,6):
-                    play(i,1.9,note(root+d)+12,"stab",.08)
-            if (solo or breakbeat) and (s%2 or solo):
-                play(i,.86,note(root+(0,4,2,6)[s%4])+19,"psg",.065)
-            if line[s].isdigit():
-                end = s+1
-                while end<16 and line[end]==".":
-                    end += 1
-                degree = int(hook[int(line[s])])
-                if bar%8 in (3,7):
-                    degree = 7-degree
-                if solo:
-                    degree += 2
-                if name=="clear" and bar==2:
-                    degree = 7
-                pitch = note(degree)+12
-                length = (end-s)*.91
-                play(i,length,pitch,"lead",.285)
-                if chorus:
-                    play(i,length,note(degree+2)+12,"lead",.125)
-                elif not breakbeat:
-                    play(i+3,length,pitch,"lead",.065)
-                if solo and length>2:
-                    play(i+1,1,note(degree+1)+24,"psg",.07)
-    sf.write(OUT / f"bgm_{name}.ogg", .8*np.tanh(mix), SR, subtype="VORBIS")
+        section = int(8*bar/bars) if bars>8 else 0
+        root = int(roots[bar%8])
+        # A, response, high refrain, sparse bridge, solo, return and cadence.
+        rhythm = ((0,2,4,6,8,10,12,14),(0,3,4,6,8,11,12,14),(0,4,7,8,12,15))
+        hits = rhythm[2 if section==3 else (key+bar//4)%2]
+        for slot in range(16):
+            i = bar*16+slot
+            ch = line[i%len(line)]
+            if ch == "-":
+                lead = None
+            elif ch != ".":
+                d = int(ch,16)
+                if section == 5:
+                    d += 4 if d < 5 else -3
+                elif section in (2,6):
+                    d += 2 if bar%4<2 else 0
+                lead = pitch(d)+24
+                age = 0
+            if slot in hits:
+                nxt = next((v for v in hits if v>slot),16)
+                degree = root + (4 if slot in (6,11) else 0)
+                bass = pitch(degree)
+                if bass>45:
+                    bass -= 12
+                start = round(i*step)
+                end = min(length,round((i+(nxt-slot)*.94)*step))
+                sample = bass_sample(bass)[:end-start].copy()
+                sample[-160:] *= np.linspace(1,0,160)
+                low[start:end] += sample
+            snare = slot in (4,12) or (bar%8==7 and slot>=13)
+            kick = slot in (0,6,8,11) or (hard and slot%2==0 and not snare)
+            pattern = (0, 4, 2, 7) if bar%4 < 2 else (7, 4, 6, 2)
+            arp = root + pattern[slot%4]
+            for tick in range(4):
+                # Vibrato and envelopes at four control ticks per sixteenth.
+                if section == 4 and slot >= 8:
+                    # Short PSG runs answer the lead during the solo.
+                    run = (0, 2, 4, 7, 6, 4, 2, 1) if bar%2 else (7, 4, 5, 2, 4, 1, 2, 0)
+                    write_psg(stream, 0, pitch(root+run[slot-8])+24, 2+tick)
+                elif lead is not None and section!=3:
+                    vib = .19*math.sin(age*.74) if age>6 else 0
+                    write_psg(stream,0,lead+vib,2+min(5,age//4))
+                else:
+                    write_psg(stream,0,None,15)
+                if section == 3:
+                    write_psg(stream, 1, pitch(root+pattern[(slot*2+tick//2)%4])+24, 4+tick%2)
+                elif section in (2,6,7) and lead and slot<12:
+                    write_psg(stream,1,pitch(d-2)+24,7+min(4,age//5))
+                else:
+                    write_psg(stream,1,pitch(arp)+24, (5 if section in (3,4) else 8)+tick)
+                # Third tone doubles the bass or briefly sweeps down for kicks.
+                if kick and tick<3:
+                    write_psg(stream,2,(56,49,45)[tick],tick)
+                else:
+                    write_psg(stream,2,bass+12,5 if section!=3 else 7)
+                if tick==0:
+                    stream.extend((0x50,0xe5 if snare else 0xe4))
+                volume = (1,3,5,8)[tick] if snare else (6,10,15,15)[tick] if slot%2==0 else 15
+                write_psg(stream,3,None,volume)
+                stream.extend(wait(round((i+(tick+1)/4)*step)-round((i+tick/4)*step)))
+                age += 1
+    high = render(vgm(stream,length))
+    high /= np.sqrt(np.mean(high**2))
+    low /= np.sqrt(np.mean(low**2))
+    master(high+.92*low, OUT/f"bgm_{name}.ogg", 1.18)
 
-if __name__ == '__main__':
-    for song in SONGS:
-        render(*song)
-    t = np.arange(SR//3)/SR
-    sf.write(OUT/'sfx_coin.wav', .65*np.sin(tau*t*np.where(t<.07,988,1480))*np.exp(-9*t), SR)
+
+if __name__ == "__main__":
+    assert len(SONGS) == 42
+    for cue, song in SONGS.items():
+        compose(cue,*song)
+        print(cue, flush=True)

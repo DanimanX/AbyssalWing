@@ -436,7 +436,7 @@ func _draw_panel() -> void:
 			_draw_px_text(0,153,"%09d" % GameState.score,Color.WHITE,2,true)
 			hint = "FIRE TO ADVANCE"
 		"sound":
-			_draw_px_text(0,80,"<  %02d / 14  >" % (track+1),Color.CYAN,1,true)
+			_draw_px_text(0,80,"<  %02d / %02d  >" % [track+1,AudioManager.TRACKS.size()],Color.CYAN,1,true)
 			_draw_px_text(0,108,AudioManager.NAMES[track],Color.WHITE,1,true)
 			_draw_px_text(0,151,"FM + PSG    LEFT / RIGHT",Color.GOLD,1,true)
 		"initials":

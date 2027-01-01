@@ -286,7 +286,7 @@ func _spawn_boss() -> void:
 	if backdrop:
 		backdrop.set_boss_alert(false)
 		backdrop.scroll_speed = 1.35
-	AudioManager.play_bgm("final" if _zone_data.round == 7 else "boss")
+	AudioManager.play_bgm(str(_zone_data.boss_bgm))
 
 	var boss := BioBoss.new()
 	boss.bullet_pool = bullet_pool

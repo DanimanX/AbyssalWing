@@ -9,6 +9,10 @@ func _ready() -> void:
 	call_deferred("_run_soak", main)
 
 func _run_soak(main: Node) -> void:
+	assert(AudioManager._current_bgm == "title")
+	assert(AudioManager._bgm_player.stream == AudioManager._bgm_streams.title)
+	for cue in AudioManager.TRACKS:
+		assert(AudioManager._bgm_streams[cue].resource_path == "res://assets/audio/bgm_%s.ogg" % cue)
 	# 1. Verify complete 28-zone / 7-stage Darius Pyramid topology!
 	assert(GameState.ZONE_ORDER.size() == 28)
 	assert(GameState.ZONES.size() == 28)
@@ -35,7 +39,15 @@ func _run_soak(main: Node) -> void:
 	assert(not player.alive and pool.enemy_bullets.is_empty())
 
 	# Verify all music cues, stage lengths and weapon levels.
-	assert(AudioManager._bgm_streams.size() == 14)
+	assert(AudioManager._bgm_streams.size() == 42)
+	assert(AudioManager.TRACKS.size() == AudioManager.NAMES.size())
+	var zones := {}
+	var bosses := {}
+	for zone in GameState.ZONES.values():
+		zones[zone.bgm] = true
+		bosses[zone.boss_bgm] = true
+		assert(AudioManager._bgm_streams.has(zone.boss_bgm))
+	assert(zones.size() == 28 and bosses.size() == 7)
 	for zd in GameState.ZONES.values():
 		assert(absf(AudioManager._bgm_streams[zd.bgm].get_length()-zd.duration)<0.1)
 	main._start_new_game()
@@ -96,8 +108,10 @@ func _run_soak(main: Node) -> void:
 	for zid in test_zones:
 		GameState.set_zone(zid)
 		director.start_zone(zid)
+		assert(AudioManager._current_bgm == GameState.get_zone_data(zid).bgm)
 		director._begin_boss_warning()
 		director._spawn_boss()
+		assert(AudioManager._current_bgm == GameState.get_zone_data(zid).boss_bgm)
 		var boss: BioBoss = director.get_active_boss()
 		assert(boss != null)
 		for f in range(130):
@@ -133,5 +147,5 @@ func _run_soak(main: Node) -> void:
 	assert(GameState.records[0][0] == "ACE")
 	AudioManager.stop_all()
 	await get_tree().create_timer(0.65).timeout
-	print("PASS: 28 zones, 7 stages, 7 boss types, 40 loadouts, 14 tracks, demo and records")
+	print("PASS: 28 zones, 7 stages, 7 boss types, 40 loadouts, 42 tracks, demo and records")
 	get_tree().quit(0)

@@ -124,7 +124,7 @@ func _on_player_died() -> void:
 		_mode = "gameover"
 		hud.mode = "gameover"
 		_input_lock = 0.5
-		AudioManager.stop_bgm()
+		AudioManager.play_bgm("gameover")
 
 
 func _on_stage_cleared(_zone_id: String, next_up: String, next_down: String) -> void:
@@ -148,6 +148,7 @@ func _show_route() -> void:
 		hud.mode = "victory"
 		_input_lock = 0.6
 	else:
+		AudioManager.play_bgm("route")
 		_mode = "zone_select"
 		hud.mode = "zone_select"
 		hud.branch_up = _next_up
@@ -272,7 +273,7 @@ func _process(delta: float) -> void:
 				_mode = "gameover"
 				hud.mode = "gameover"
 				_input_lock = 0.4
-				AudioManager.stop_bgm()
+				AudioManager.play_bgm("gameover")
 
 		"gameover", "victory":
 			if _input_lock <= 0.0 and (Input.is_action_just_pressed("fire_primary") or Input.is_action_just_pressed("pause_game")):

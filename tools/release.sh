@@ -65,7 +65,7 @@ run --export-pack 'Switch ARM64 PCK' "$nx/AbyssalWing.pck"
 cat > "$out/release-notes.md" <<'EOF'
 [Jugar en el navegador](https://danimanx.github.io/AbyssalWing/) · Para usar el ZIP web, extrae los archivos y sirve la carpeta por HTTP.
 
-FM Metal Edition • 28 zonas, siete jefes, ocho armas y 14 pistas.
+FM Metal Edition • 42 composiciones originales (53 min 28 s). Cada una de las 28 zonas y los siete tipos de jefe tiene su propio tema. Pulsa arriba en el título para escuchar la banda sonora en Sound Test.
 
 - PortMaster H700: extrae abyssalwing.zip en ports/.
 - Nintendo Switch ARM64: homebrew experimental con [godot-platform-switch](https://github.com/bavvtm/godot-platform-switch/releases/tag/v0.4.6-dev). Copia la carpeta switch/ a la raíz de la SD. Conserva juntos el NRO y el PCK.

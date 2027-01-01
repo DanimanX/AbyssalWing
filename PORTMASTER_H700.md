@@ -8,7 +8,7 @@
 - **Renderizador `GL Compatibility` (`--rendering-driver opengl3_es`)**: compatible con libmali / Panfrost / gl4es. Sin 3D, sin post-procesado pesado, sin fragment shaders complejos.
 - **Cambio de colores Darius ultraliviano**: las capas del cielo, planeta anillado, nubes, horizonte y océano biomecánico usan sprites ligeros con modulación de color (`Color.lerp`) por fotograma en GDScript, logrando transiciones psicodélicas continuas al estilo *Darius / Darius Gaiden* con costo de GPU prácticamente cero.
 - **Object Pooling sin GC**: balas, misiles, estelas de humo y explosiones se dibujan mediante un gestor central con `_draw()` por lotes y arrays preasignados (cero `instantiate()`/`queue_free()` en lluvia de balas).
-- **Audio**. 14 pistas Ogg Vorbis FM metal, efectos y voces WAV. Mezcla mono a 22.050 Hz.
+- **Audio**. 42 pistas Ogg Vorbis FM metal, efectos y voces WAV. Mezcla mono a 22.050 Hz.
 - **Controles SDL2 + `gptokeyb`**: soporta tanto Gamepad nativo (SDL2 `gamecontrollerdb.txt` con fallback para RG34XX/Knulli) como mapeo `abyssalwing.gptk`.
 
 ## Controles

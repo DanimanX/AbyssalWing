@@ -105,4 +105,4 @@ The ship has five banking frames, power orbs and gyroscopic mines have eight fra
 
 ### Music and sound
 
-The FM Metal Edition features 14 original tracks inspired by the YM2612 and SN76489 chips. The game plays pre-rendered mono Ogg Vorbis files at 22,050 Hz. Install NumPy and SoundFile and run `python3 tools/generate_metal.py` to regenerate the score. The eight weapon announcements use the macOS Alex voice.
+Each of the 28 zones and seven boss types has its own theme. Seven more cues cover the title, route selection, warning, continue, game over, stage clear, and ending. All 42 original tracks use SN76489 tone and noise commands plus a four-operator YM2612 bass patch. Game Music Emu renders the chip registers offline. The game plays mono Ogg Vorbis files at 22,050 Hz. Install NumPy, SoundFile, and the Game Music Emu 0.6.4 shared library with VGM and YM2612 support. Set `GME_LIBRARY` to the library path if needed. Run `python3 tools/generate_metal.py` to rebuild the score. The eight weapon announcements use the macOS Alex voice.
