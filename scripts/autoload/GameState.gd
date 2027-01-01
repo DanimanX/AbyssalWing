@@ -9,7 +9,7 @@ signal warning_triggered(boss_name: String, boss_subtitle: String)
 signal zone_changed(zone_id: String, zone_title: String)
 signal floating_text_requested(pos: Vector2, text: String, color: Color)
 
-const SAVE_PATH := "user://abyssal_hiscore.cfg"
+var save_path := "user://abyssal_hiscore.cfg"
 
 # Exact 28-Zone Pyramid order (1+2+3+4+5+6+7 = 28 zones, authentic Darius Gaiden!)
 const ZONE_ORDER: Array[String] = [
@@ -25,6 +25,16 @@ const ZONE_ORDER: Array[String] = [
 # Authentic Darius Gaiden 28-Zone Data Table (6 animated 3D bosses + late-stage variants + 6 color themes!)
 var ZONES: Dictionary = {}
 
+const WEAPONS := ["VULCAN","LASER","WAVE","HUNTER","NAPALM","THUNDER","ORBIT","PHOTON"]
+var weapon := 0
+var speed_index := 1
+var shake := true
+var demo := false
+var records: Array = []
+var chain := 0
+var chain_time := 0.0
+var deaths := 0
+var formations := 0
 var score: int = 0
 var hi_score: int = 1250000
 var lives: int = 3
@@ -65,7 +75,7 @@ func _build_28_zone_pyramid() -> void:
 		["NEO-COLONY SEA",     "coelacanth", "IRON FOSSIL",       "COELACANTH BATTLESHIP", 0, Color(1.0, 1.0, 1.0)],
 		# Stage 2 (2)
 		["CRIMSON SOLAR SEA",  "anemone",    "ELECTRIC FAN",      "SEA ANEMONE FORTRESS",  1, Color(1.0, 1.0, 1.0)],
-		["EMERALD TRENCH",     "anemone",    "ELECTRIC FAN II",   "AZURE ANEMONE CORE",    2, Color(0.72, 0.92, 1.18)],
+		["EMERALD TRENCH",     "urchin",     "CROWN OF THORNS",   "TIDAL MINE LAYER",    2, Color(0.72, 0.92, 1.18)],
 		# Stage 3 (3)
 		["ORBITAL REEF",       "lobster",    "DUAL SHEARS",       "GIANT ARMORED LOBSTER", 4, Color(1.0, 1.0, 1.0)],
 		["SUNKEN CITADEL",     "coelacanth", "FATTY GLUTTON",     "GOLD COELACANTH",       1, Color(1.18, 0.96, 0.56)],
@@ -76,7 +86,7 @@ func _build_28_zone_pyramid() -> void:
 		["VOLCANIC TRENCH",    "lobster",    "CRUSTY HAMMER",     "CRIMSON CRUSTACEAN",    4, Color(1.18, 0.80, 0.72)],
 		["FROST NEBULA",       "manta",      "DEADLY CRESCENT",   "COBALT MANTA RAY",      2, Color(1.0, 1.0, 1.0)],
 		# Stage 5 (5)
-		["IRON RUINS",         "lobster",    "ANCIENT DOZER",     "BRONZE LEVIATHAN",      4, Color(1.12, 0.88, 0.62)],
+		["IRON RUINS",         "urchin",     "ANCIENT DOZER",     "BRONZE URCHIN",      4, Color(1.12, 0.88, 0.62)],
 		["PLASMA FOUNDRY",     "anemone",    "DANGEROUS BUD",     "PLASMA ANEMONE",        3, Color(1.20, 0.72, 1.05)],
 		["STARLIGHT GRAVE",    "coelacanth", "KING FOSSIL II",    "CHROME BIO-BATTLESHIP", 0, Color(0.86, 1.05, 1.18)],
 		["ACID OCEAN",         "manta",      "ODIOUS TRIDENT",    "EMERALD MANTA",         2, Color(0.72, 1.18, 0.88)],
@@ -91,7 +101,7 @@ func _build_28_zone_pyramid() -> void:
 		# Stage 7 — 7 Classic Darius Final Ending Zones! (V, W, X, Y, Z, Z', V')
 		["FINAL ZONE: NOVA",   "leviathan",  "GREAT THING",       "ULTIMATE DREADNOUGHT",  5, Color(1.18, 1.06, 0.78)],
 		["FINAL ZONE: STORM",  "manta",      "STORM CAUSER EX",   "APEX SKY MANTA",        0, Color(1.16, 0.92, 1.22)],
-		["FINAL ZONE: ECLIPSE","anemone",    "ELECTRIC EMPRESS",  "OMEGA ANEMONE CORE",    3, Color(1.22, 0.70, 0.92)],
+		["FINAL ZONE: ECLIPSE","urchin",     "ECLIPSE EYE",       "OMEGA MINE LAYER",    3, Color(1.22, 0.70, 0.92)],
 		["FINAL ZONE: CRIMSON","lobster",    "VERMILION SHEARS",  "FINAL CRUSTACEAN",      1, Color(1.28, 0.62, 0.62)],
 		["FINAL ZONE: ABYSS",  "kraken",     "ABYSSAL EMPEROR",   "FINAL NAUTILUS CORE",   5, Color(0.95, 0.78, 1.28)],
 		["FINAL ZONE: CORE",   "coelacanth", "EMPEROR FOSSIL",    "ANCIENT OVERDRIVE",     4, Color(1.26, 0.80, 0.60)],
@@ -120,15 +130,16 @@ func _build_28_zone_pyramid() -> void:
 				"boss_sub": sp[3],
 				"palette": int(sp[4]),
 				"boss_tint": sp[5],
-				"boss_hp": int(1420 + r * 355 + k * 45),
+				"boss_hp": int(2550 + r * 665 + k * 65),
 				"difficulty": 1.12 + float(r) * 0.19 + float(k) * 0.02,
-				"duration": 36.0 + float(r) * 1.6,
-				"bgm": "stage" if (idx % 2 == 0) else "stage_b",
+				"duration": 240.0 * [66,68,64,72,66,70,76][r] / [176,184,168,192,178,186,200][r],
+				"bgm": "stage%d" % round_num,
 			}
 			idx += 1
 
 
 func reset_run() -> void:
+	weapon = 0
 	score = 0
 	lives = 3
 	credits = 3
@@ -147,6 +158,9 @@ func reset_run() -> void:
 
 
 func tick_rank(delta: float) -> void:
+	chain_time -= delta
+	if chain_time <= 0:
+		chain = 0
 	_rank_timer += delta
 	var interval := 6.0 if difficulty_mode == 1 else 8.5
 	if _rank_timer >= interval:
@@ -157,6 +171,8 @@ func tick_rank(delta: float) -> void:
 
 
 func on_player_death_rank_drop() -> void:
+	chain = 0
+	deaths += 1
 	rank = maxf(1.0, rank - 2.8)
 	hud_updated.emit()
 
@@ -178,7 +194,6 @@ func continue_run() -> bool:
 	lives = 3
 	score = (score / 10) * 10 + 1
 	rank = maxf(1.0, rank - 3.5)
-	shot_level = maxi(1, shot_level - 3)
 	bomb_level = maxi(0, bomb_level - 2)
 	arm_level = 0
 	shield_hp = 0
@@ -189,13 +204,13 @@ func continue_run() -> bool:
 
 func add_credit() -> void:
 	credits = mini(9, credits + 1)
-	AudioManager.play_sfx("powerup")
+	AudioManager.play_sfx("coin")
 	hud_updated.emit()
 
 
 func add_score(points: int, world_pos: Vector2 = Vector2.ZERO, show_popup: bool = false) -> void:
 	score += points
-	if score > hi_score:
+	if not demo and score > hi_score:
 		hi_score = score
 	if score >= _next_extra_life_score:
 		_next_extra_life_score += 450000
@@ -213,7 +228,7 @@ func collect_orb(orb_kind: String, world_pos: Vector2) -> void:
 	rank = minf(16.0, rank + 0.32)
 	match orb_kind:
 		"red":
-			if shot_level < 8:
+			if shot_level < 5:
 				shot_level += 1
 				floating_text_requested.emit(world_pos, "SHOT " + get_shot_tier_name(), Color(1.0, 0.45, 0.30))
 			else:
@@ -237,11 +252,26 @@ func collect_orb(orb_kind: String, world_pos: Vector2) -> void:
 
 
 func get_shot_tier_name() -> String:
-	if shot_level >= 6:
-		return "WAVE"
-	if shot_level >= 3:
-		return "LASER"
-	return "VULCAN"
+	return WEAPONS[weapon]
+
+
+func cycle_weapon() -> void:
+	weapon = (weapon + 1) % WEAPONS.size()
+	AudioManager.play_sfx(get_shot_tier_name(), 0.0)
+
+
+func score_enemy(points: int, pos: Vector2) -> void:
+	chain += 1
+	chain_time = 1.65
+	add_score(points * mini(5, 1 + int(chain / 5)), pos, points >= 1500)
+
+
+func register_score(initials: String) -> void:
+	records.append([initials, score])
+	records.sort_custom(func(a, b): return a[1] > b[1])
+	if records.size() > 10:
+		records.pop_back()
+	save_hiscore()
 
 
 func get_shield_color() -> Color:
@@ -272,17 +302,25 @@ func set_zone(zone_id: String) -> void:
 
 
 func save_hiscore() -> void:
+	if demo:
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("arcade", "hi_score", hi_score)
 	cfg.set_value("options", "autofire", autofire_enabled)
 	cfg.set_value("options", "scanlines", scanlines_enabled)
 	cfg.set_value("options", "difficulty_mode", difficulty_mode)
-	cfg.save(SAVE_PATH)
+	cfg.set_value("arcade", "records", records)
+	cfg.set_value("options", "speed", speed_index)
+	cfg.set_value("options", "shake", shake)
+	cfg.save(save_path)
 
 
 func _load_hiscore() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) == OK:
+	if cfg.load(save_path) == OK:
+		records = cfg.get_value("arcade", "records", [])
+		speed_index = clampi(cfg.get_value("options", "speed", 1), 0, 2)
+		shake = cfg.get_value("options", "shake", true)
 		hi_score = maxi(1250000, int(cfg.get_value("arcade", "hi_score", 1250000)))
 		autofire_enabled = bool(cfg.get_value("options", "autofire", true))
 		scanlines_enabled = bool(cfg.get_value("options", "scanlines", true))

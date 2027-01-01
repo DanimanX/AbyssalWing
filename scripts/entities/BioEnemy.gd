@@ -6,9 +6,17 @@ class_name BioEnemy
 
 signal defeated(enemy: BioEnemy, drop_orb: String)
 
+const REEF := {
+	"marlin": [23, 800, 8.0],
+	"crab": [85, 3000, 12.0],
+	"squid": [46, 1900, 10.0],
+	"ray": [55, 2200, 11.0],
+}
+
 var kind: String = "minnow"
 var hp: float = 20.0
 var max_hp: float = 20.0
+var formation: Dictionary = {}
 var score_value: int = 500
 var hit_radius: float = 9.0
 var drop_orb: String = ""
@@ -42,6 +50,12 @@ func setup(
 	_phase = phase
 
 	match kind:
+		"marlin", "crab", "squid", "ray":
+			_tex = load("res://assets/sprites/enemy_%s_sheet.png" % kind)
+			max_hp = float(REEF[kind][0])*difficulty
+			score_value = REEF[kind][1]
+			hit_radius = REEF[kind][2]
+			_fire_cd = 0.72 + absf(phase)*0.12
 		"minnow":
 			# Cyber-Barracuda school
 			_tex = load("res://assets/sprites/enemy_minnow.png")
@@ -93,7 +107,7 @@ func setup(
 		"midboss_hammerhead":
 			# Heavy Bionic Hammerhead Mid-Boss with Capturable Magenta Control Orb!
 			_tex = load("res://assets/sprites/midboss_hammerhead.png")
-			max_hp = 390.0 * difficulty
+			max_hp = 680.0 * difficulty
 			score_value = 20000
 			hit_radius = 20.0
 			_speed_x = 62.0
@@ -135,7 +149,7 @@ func take_damage(dmg: float, _hit_pos: Vector2) -> void:
 		)
 		drop_orb = "gold"
 
-	GameState.add_score(score_value, global_position, score_value >= 1500)
+	GameState.score_enemy(score_value, global_position)
 	defeated.emit(self, drop_orb)
 	queue_free()
 
@@ -151,6 +165,21 @@ func step(delta: float, player_node: Node2D) -> bool:
 	_last_player_pos = p_pos
 
 	match kind:
+		"marlin":
+			position.x -= (88 if _age < 1.15 else 185)*delta
+			position.y = _origin_y+24*sin(_age*4+_phase)
+		"crab":
+			position.x -= (64 if position.x > 235 or _age > 4.5 else 12)*delta
+			position.y = _origin_y + _phase*18*sin(_age*2.5)
+		"squid":
+			position.x -= (52+45*cos(_age*4))*delta
+			position.y = _origin_y + sin(_age*3+_phase)*32
+		"ray":
+			position.x -= 98*delta
+			if _age < 1.5:
+				position.y = lerpf(position.y,p_pos.y,delta*1.2)
+			else:
+				position.y += cos(_phase*PI)*65*delta
 		"minnow", "minnow_red":
 			position.x -= _speed_x * delta
 			position.y = _origin_y + sin(_age * 4.6 + _phase) * 24.0
@@ -179,7 +208,9 @@ func step(delta: float, player_node: Node2D) -> bool:
 			position.x -= _speed_x * delta
 			position.y = _origin_y + sin(_age * 3.4 + _phase) * 30.0
 		"midboss_hammerhead":
-			if position.x > 246.0:
+			if _age > 11.0:
+				position.x -= 145.0*delta
+			elif position.x > 246.0:
 				position.x -= 72.0 * delta
 			else:
 				position.x = 246.0 + sin(_age * 1.7) * 26.0
@@ -213,6 +244,21 @@ func _fire_weapon(p_pos: Vector2) -> void:
 	var aim := (p_pos - global_position).normalized()
 
 	match kind:
+		"marlin":
+			_fire_cd = 5.0
+			bullet_pool.spawn_enemy_bullet(position, aim*bspd*1.25, "needle", 3)
+		"crab":
+			_fire_cd = maxf(0.95,1.9/eff)
+			for side in [-1,1]:
+				for i in range(2 + int(GameState.is_maniac())):
+					bullet_pool.spawn_enemy_bullet(position+Vector2(-10,side*8),aim.rotated(side*(0.16+i*0.18))*bspd,"orange")
+		"squid":
+			_fire_cd = 1.55
+			bullet_pool.spawn_enemy_bullet(position,Vector2(-38,0),"mine",7)
+		"ray":
+			_fire_cd = 1.35
+			for speed in [0.7,1.0,1.3]:
+				bullet_pool.spawn_enemy_bullet(position,aim*bspd*speed,"cyan",3)
 		"minnow", "minnow_red":
 			_fire_cd = clampf(1.55 / eff, 0.65, 1.5)
 			if randf() < clampf(0.45 * eff, 0.45, 0.92):
@@ -269,7 +315,12 @@ func _draw() -> void:
 	if not _tex:
 		return
 	var tint := Color(2.2, 2.2, 2.2) if _hit_flash > 0.0 else Color.WHITE
-	if kind == "jelly":
+	if drop_orb != "" and kind != "midboss_hammerhead":
+		draw_arc(Vector2.ZERO,16,_age*4,_age*4+4.7,14,Color.GOLD)
+	if kind in REEF:
+		var tile := int(_age*9)%4
+		draw_texture_rect_region(_tex,Rect2(-18,-16,36,32),Rect2(tile*36,0,36,32),tint)
+	elif kind == "jelly":
 		var frame := int(_age * 11.0) % 8
 		draw_texture_rect_region(_tex, Rect2(-14.0, -14.0, 28.0, 28.0), Rect2(float(frame) * 28.0, 0.0, 28.0, 28.0), tint)
 	else:

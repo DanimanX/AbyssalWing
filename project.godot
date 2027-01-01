@@ -8,7 +8,7 @@ config_version=5
 
 config/name="Abyssal Wing"
 config/description="Biomechanical space shoot-'em-up inspired by Darius Gaiden, built lightweight for PortMaster H700 (640x480, GL Compatibility, SDL2 gamepad)."
-config/version="1.0.0"
+config/version="0.0.1"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 boot_splash/bg_color=Color(0.03, 0.02, 0.07, 1)
@@ -94,7 +94,7 @@ pause_game={
 , Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":6,"pressure":0.0,"pressed":false,"script":null)
 ]
 }
-toggle_autofire={
+cycle_weapon={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":67,"physical_keycode":0,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
 , Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":9,"pressure":0.0,"pressed":false,"script":null)

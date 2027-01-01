@@ -7,6 +7,11 @@ class_name BulletPool
 const VIEW_W := 320.0
 const VIEW_H := 240.0
 
+const BOLT_COLORS := {
+	"napalm": Color.ORANGE_RED, "thunder": Color.VIOLET,
+	"orbit": Color.WHITE, "photon": Color.CYAN, "hunter": Color.GOLD
+}
+
 var _tex_missile: Texture2D
 var _tex_explosion: Texture2D
 var _time: float = 0.0
@@ -44,6 +49,13 @@ func clear_enemy_bullets(turn_into_score: bool = false) -> void:
 		if turn_into_score:
 			GameState.add_score(100)
 	enemy_bullets.clear()
+
+
+func has_satellites() -> bool:
+	for b in player_bullets:
+		if b.kind == "orbit":
+			return true
+	return false
 
 
 func spawn_player_bullet(
@@ -108,7 +120,7 @@ func spawn_explosion(pos: Vector2, big: bool = false) -> void:
 			"dur": randf_range(0.18, 0.42),
 			"size": 2.0 if big else 1.0,
 			"col": Color(1.0, randf_range(0.45, 0.95), 0.16),
-			"kind": "spark",
+			"kind": "debris",
 		})
 
 
@@ -188,12 +200,21 @@ func step(delta: float, player_node: Node2D, enemy_nodes: Array, boss_node: Node
 		var pos: Vector2 = b["pos"]
 		var vel: Vector2 = b["vel"]
 
-		if kind == "wave":
+		if float(b.age) > (0.75 if kind == "orbit" else 3.0):
+			player_bullets.remove_at(i)
+			continue
+		if kind == "orbit":
+			pos = player_node.global_position + Vector2.from_angle(float(b.phase)+float(b.age)*9.0)*27
+			for j in range(enemy_bullets.size()-1,-1,-1):
+				if pos.distance_squared_to(enemy_bullets[j].pos) < 64:
+					enemy_bullets.remove_at(j)
+					spawn_spark(pos, Color.CYAN)
+		elif kind == "wave":
 			pos.x += vel.x * delta
 			var amp: float = b["amp"]
 			var phase: float = b["phase"]
 			pos.y = float(b["origin_y"]) + sin(float(b["age"]) * 22.0 + phase) * amp
-		elif kind == "missile":
+		elif kind in ["missile", "hunter"]:
 			var target_pos := _find_nearest_target(pos, enemy_nodes, boss_node)
 			if target_pos != Vector2.ZERO and float(b["age"]) > 0.13:
 				var desired := (target_pos - pos).normalized() * 190.0
@@ -222,7 +243,7 @@ func step(delta: float, player_node: Node2D, enemy_nodes: Array, boss_node: Node
 		var hit_ids: Dictionary = b["hit_ids"]
 
 		for e in enemy_nodes:
-			if not is_instance_valid(e) or not e.has_method("get_hit_radius"):
+			if not is_instance_valid(e) or e.is_queued_for_deletion() or not e.has_method("get_hit_radius"):
 				continue
 			var eid: int = e.get_instance_id()
 			if pierce and hit_ids.has(eid):
@@ -230,6 +251,24 @@ func step(delta: float, player_node: Node2D, enemy_nodes: Array, boss_node: Node
 			var er: float = e.get_hit_radius()
 			if pos.distance_squared_to(e.global_position) <= (r + er) * (r + er):
 				e.take_damage(dmg, pos)
+				if kind in ["napalm","thunder"]:
+					var origin := pos
+					var jumps := 3
+					if kind == "napalm":
+						spawn_explosion(pos, true)
+					for target in enemy_nodes:
+						if target == e or not is_instance_valid(target) or target.is_queued_for_deletion():
+							continue
+						if origin.distance_to(target.global_position) > (80 if kind == "thunder" else 46):
+							continue
+						target.take_damage(dmg*0.65, target.global_position)
+						if kind == "thunder":
+							for k in range(10):
+								spawn_spark(origin.lerp(target.global_position,k/10.0),Color.VIOLET,1)
+							origin = target.global_position
+							jumps -= 1
+							if jumps == 0:
+								break
 				spawn_spark(pos, Color(0.55, 0.95, 1.0) if kind == "wave" else Color(1.0, 0.85, 0.30), 2)
 				if pierce:
 					hit_ids[eid] = true
@@ -279,6 +318,8 @@ func step(delta: float, player_node: Node2D, enemy_nodes: Array, boss_node: Node
 		if float(pt["age"]) >= float(pt["dur"]):
 			particles.remove_at(i)
 			continue
+		if pt.kind == "debris":
+			pt.vel.y += 230.0*delta
 		pt["pos"] = (pt["pos"] as Vector2) + (pt["vel"] as Vector2) * delta
 
 	for i in range(explosions.size() - 1, -1, -1):
@@ -340,10 +381,10 @@ func _draw() -> void:
 		var kind: String = b["kind"]
 		match kind:
 			"vulcan":
-				draw_rect(Rect2(px - 5, py - 1, 10, 3), Color(0.20, 0.85, 1.0))
+				draw_rect(Rect2(px - 5, py - 1, 10, 3), Color(1.0, 0.24, 0.12))
 				draw_rect(Rect2(px - 4, py, 8, 1), Color(1.0, 1.0, 1.0))
 			"laser":
-				draw_rect(Rect2(px - 10, py - 2, 20, 4), Color(1.0, 0.16, 0.68, 0.75))
+				draw_rect(Rect2(px - 10, py - 2, 20, 4), Color(0.16, 0.45, 1.0, 0.85))
 				draw_rect(Rect2(px - 9, py - 1, 18, 2), Color(1.0, 0.95, 1.0))
 			"wave":
 				var age: float = b["age"]
@@ -360,6 +401,10 @@ func _draw() -> void:
 				draw_polyline(pts, outer_col, 3.5)
 				draw_polyline(pts, Color(0.96, 1.0, 1.0), 1.2)
 				draw_rect(Rect2(px - 2, py - 2, 4, 4), Color(1.0, 1.0, 1.0))
+			"napalm","thunder","orbit","photon","hunter":
+				var col: Color = BOLT_COLORS[kind]
+				draw_circle(pos,float(b.radius)*0.75,col)
+				draw_rect(Rect2(px-2,py-1,5,2),Color.WHITE)
 			"missile":
 				if _tex_missile:
 					var vel: Vector2 = b["vel"]
@@ -376,6 +421,10 @@ func _draw() -> void:
 		var r: float = eb["radius"]
 		var style: String = eb["style"]
 		match style:
+			"mine":
+				draw_circle(pos,10,Color("101427"))
+				draw_arc(pos,8,_time*3,_time*3+5.6,10,Color.GOLD,2)
+				draw_circle(pos,4,Color.RED if strobe else Color.ORANGE)
 			"orange":
 				draw_circle(Vector2(px, py), r + 0.8, Color(0.12, 0.03, 0.05, 0.85))
 				draw_circle(Vector2(px, py), r, Color(1.0, 0.36, 0.08) if strobe else Color(1.0, 0.62, 0.12))

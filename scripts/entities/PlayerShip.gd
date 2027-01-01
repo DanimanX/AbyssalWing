@@ -2,7 +2,7 @@ extends Node2D
 class_name PlayerShip
 
 ## 1994 Silver Hawk (320x240 native) — tight arcade feel, ARM energy bubble,
-## Vulcan -> Laser -> Twin Neon Wave, arcing missiles, Black Hole Bomb, captured wingman.
+## Eight selectable weapons, arcing missiles, Black Hole Bomb, captured wingman.
 
 signal player_died
 signal blackhole_launched
@@ -15,6 +15,7 @@ const PLAY_MAX := Vector2(302.0, 210.0)
 var bullet_pool: BulletPool
 var _tex_ship_3d: Texture2D
 var _tex_wingman: Texture2D
+var _entry := 0.0
 var _bank: float = 0.0
 
 var alive: bool = true
@@ -35,7 +36,13 @@ func _ready() -> void:
 	reset_for_stage()
 
 
+func launch() -> void:
+	_entry = 0.55
+	position = Vector2(-22,120)
+
+
 func reset_for_stage() -> void:
+	_entry = 0.0
 	alive = true
 	position = Vector2(46.0, 120.0)
 	_wingman_pos = position + Vector2(-12.0, -18.0)
@@ -74,7 +81,7 @@ func take_hit(hit_pos: Vector2) -> void:
 		bullet_pool.clear_enemy_bullets(false)
 
 	# Authentic 1994 Darius power-down + Rank relief
-	GameState.shot_level = maxi(1, GameState.shot_level - 3)
+	GameState.shot_level = maxi(1, GameState.shot_level - 1)
 	GameState.bomb_level = maxi(0, GameState.bomb_level - 2)
 	GameState.arm_level = maxi(0, GameState.arm_level - 2)
 	GameState.shield_hp = 0
@@ -111,17 +118,18 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	if Input.is_action_just_pressed("toggle_autofire"):
-		GameState.autofire_enabled = not GameState.autofire_enabled
-		GameState.floating_text_requested.emit(
-			global_position + Vector2(-18, -14),
-			"AUTO ON" if GameState.autofire_enabled else "AUTO OFF",
-			Color(0.45, 0.96, 1.0)
-		)
-		GameState.hud_updated.emit()
-
+	if _entry > 0:
+		_entry = maxf(0,_entry-delta)
+		position.x = 46.0 - 68.0*pow(_entry/0.55,2)
+		queue_redraw()
+		return
+	if not GameState.demo and Input.is_action_just_pressed("cycle_weapon"):
+		GameState.cycle_weapon()
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	_vel = dir * MOVE_SPEED
+	if GameState.demo:
+		dir = Vector2(cos(_time*1.7)*0.28, cos(_time*2.1))
+		invuln_timer = 0.1
+	_vel = dir * MOVE_SPEED * float([0.65,1.0,1.35][GameState.speed_index])
 	_bank = lerpf(_bank, clampf(dir.y, -1.0, 1.0), clampf(delta * 14.0, 0.0, 1.0))
 	position += _vel * delta
 	position.x = clampf(position.x, PLAY_MIN.x, PLAY_MAX.x)
@@ -134,7 +142,7 @@ func _process(delta: float) -> void:
 	_shot_cd = maxf(0.0, _shot_cd - delta)
 	_missile_cd = maxf(0.0, _missile_cd - delta)
 
-	var want_fire := Input.is_action_pressed("fire_primary") or GameState.autofire_enabled
+	var want_fire := GameState.demo or Input.is_action_pressed("fire_primary") or GameState.autofire_enabled
 	if want_fire and bullet_pool:
 		if _shot_cd <= 0.0:
 			_fire_primary()
@@ -156,32 +164,29 @@ func _fire_primary() -> void:
 	var lv := GameState.shot_level
 	var nose := global_position + Vector2(16.0, 0.0)
 
-	if lv <= 2:
-		_shot_cd = 0.135 - lv * 0.01
-		AudioManager.play_sfx("shot", 0.06, -3.5)
-		bullet_pool.spawn_player_bullet(nose + Vector2(0, -3), Vector2(310, 0), "vulcan", 10.0, 3.0)
-		bullet_pool.spawn_player_bullet(nose + Vector2(0, 3), Vector2(310, 0), "vulcan", 10.0, 3.0)
-		if lv >= 2:
-			bullet_pool.spawn_player_bullet(nose, Vector2(315, -34), "vulcan", 8.0, 2.8)
-			bullet_pool.spawn_player_bullet(nose, Vector2(315, 34), "vulcan", 8.0, 2.8)
-	elif lv <= 5:
-		_shot_cd = 0.15 - (lv - 3) * 0.01
-		AudioManager.play_sfx("laser", 0.05, -3.0)
-		var dmg := 13.5 + (lv - 3) * 2.2
-		bullet_pool.spawn_player_bullet(nose + Vector2(0, -3), Vector2(340, 0), "laser", dmg, 3.6, true)
-		bullet_pool.spawn_player_bullet(nose + Vector2(0, 3), Vector2(340, 0), "laser", dmg, 3.6, true)
-		if lv >= 4:
-			bullet_pool.spawn_player_bullet(nose, Vector2(330, -44), "vulcan", 8.5, 2.8)
-			bullet_pool.spawn_player_bullet(nose, Vector2(330, 44), "vulcan", 8.5, 2.8)
-	else:
-		_shot_cd = 0.14 - (lv - 6) * 0.008
-		AudioManager.play_sfx("wave", 0.05, -2.5)
-		var dmg := 15.5 + (lv - 6) * 2.6
-		var amp := 7.0 + (lv - 6) * 1.4
-		bullet_pool.spawn_player_bullet(nose + Vector2(0, -4), Vector2(280, 0), "wave", dmg, 4.4, true, 0.0, amp)
-		bullet_pool.spawn_player_bullet(nose + Vector2(0, 4), Vector2(280, 0), "wave", dmg, 4.4, true, PI, amp)
-		if lv >= 7:
-			bullet_pool.spawn_player_bullet(nose, Vector2(345, 0), "laser", 11.5, 3.4, true)
+	var kind := GameState.get_shot_tier_name().to_lower()
+	var power := 1.0 + (lv-1)*0.18
+	_shot_cd = 0.14 - lv*0.006
+	AudioManager.play_sfx(kind if kind in ["wave","laser"] else "shot", 0.04, -5.0)
+	match kind:
+		"vulcan":
+			for i in range(lv+1):
+				bullet_pool.spawn_player_bullet(nose, Vector2(320,(i-lv*0.5)*32),kind,11,3)
+		"laser", "wave":
+			for side in [-1,1]:
+				bullet_pool.spawn_player_bullet(nose+Vector2(0,side*3),Vector2(340,0),kind,11*power,3+lv*0.4,true,side*PI/2,6+lv*2)
+		"hunter":
+			for side in [-1,1]:
+				bullet_pool.spawn_player_bullet(nose,Vector2(180,side*(65+10*lv)),kind,10*power,3+lv*0.5)
+		"napalm", "thunder", "photon":
+			_shot_cd *= 1.6
+			var heavy := kind == "photon"
+			bullet_pool.spawn_player_bullet(nose,Vector2(430 if heavy else 240,0),kind,(44 if heavy else 32)*power,4+lv,heavy)
+		"orbit":
+			bullet_pool.spawn_player_bullet(nose, Vector2(310,0), "vulcan", 16*power, 3)
+			if not bullet_pool.has_satellites():
+				for i in range(2+int(lv/2)):
+					bullet_pool.spawn_player_bullet(nose,Vector2.ZERO,kind,22*power,4+lv*0.5,true,TAU*i/(2+int(lv/2)))
 
 	if GameState.wingman_captured:
 		bullet_pool.spawn_player_bullet(_wingman_pos + Vector2(10, 0), Vector2(320, 0), "laser", 10.0, 3.0, true)
@@ -202,7 +207,7 @@ func _fire_missiles() -> void:
 func _draw() -> void:
 	if not alive:
 		return
-	if invuln_timer > 0.0 and int(_time * 24.0) % 2 == 0:
+	if _entry == 0 and not GameState.demo and invuln_timer > 0.0 and int(_time * 24.0) % 2 == 0:
 		return
 
 	if GameState.wingman_captured and _tex_wingman:

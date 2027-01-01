@@ -11,6 +11,11 @@ extends Node2D
 @onready var stage_director: StageDirector = $StageDirector
 @onready var hud: ArcadeHUD = $HUDLayer/ArcadeHUD
 
+var _idle := 0.0
+var _result_timer := 0.0
+var _next_up := ""
+var _next_down := ""
+var _banked_credits := 3
 var _mode: String = "title"
 var _input_lock: float = 0.25
 var _hitstop_timer: float = 0.0
@@ -45,6 +50,12 @@ func _ready() -> void:
 
 func _enter_title() -> void:
 	get_tree().paused = false
+	AudioManager.pause_music(false)
+	if GameState.demo:
+		GameState.credits = _banked_credits
+	GameState.demo = false
+	_idle = 0.0
+	hud.warning_timer = 0
 	_mode = "title"
 	hud.mode = "title"
 	_input_lock = 0.25
@@ -60,7 +71,11 @@ func _enter_title() -> void:
 
 
 func _start_new_game() -> void:
+	_idle = 0.0
+	_hitstop_timer = 0
+	_banked_credits = maxi(3, GameState.credits)
 	GameState.reset_run()
+	GameState.credits = _banked_credits
 	bullet_pool.clear_all()
 	stage_director.stop_all()
 	player.reset_for_stage()
@@ -68,6 +83,7 @@ func _start_new_game() -> void:
 	_mode = "playing"
 	hud.mode = "playing"
 	GameState.set_zone("A")
+	player.launch()
 	stage_director.start_zone("A")
 
 
@@ -79,6 +95,7 @@ func _start_next_zone(zone_id: String) -> void:
 	_mode = "playing"
 	hud.mode = "playing"
 	GameState.set_zone(zone_id)
+	player.launch()
 	stage_director.start_zone(zone_id)
 
 
@@ -100,6 +117,8 @@ func _on_player_died() -> void:
 		_mode = "continue"
 		hud.mode = "continue"
 		hud.continue_timer = 9.9
+		AudioManager.remember_music()
+		AudioManager.play_bgm("continue")
 		_input_lock = 0.35
 	else:
 		_mode = "gameover"
@@ -111,18 +130,28 @@ func _on_player_died() -> void:
 func _on_stage_cleared(_zone_id: String, next_up: String, next_down: String) -> void:
 	player.controls_enabled = false
 	bullet_pool.clear_enemy_bullets(true)
-	GameState.add_score(30000, player.global_position, true)
+	hud.bonus = 30000 + (50000 if GameState.deaths == 0 else 0)
+	GameState.add_score(hud.bonus)
 	GameState.save_hiscore()
 
-	if next_up == "" and next_down == "":
+	_next_up = next_up
+	_next_down = next_down
+	_mode = "results"
+	hud.mode = _mode
+	_result_timer = 4.15
+
+
+func _show_route() -> void:
+	if _next_up == "" and _next_down == "":
+		AudioManager.play_bgm("ending")
 		_mode = "victory"
 		hud.mode = "victory"
 		_input_lock = 0.6
 	else:
 		_mode = "zone_select"
 		hud.mode = "zone_select"
-		hud.branch_up = next_up
-		hud.branch_down = next_down
+		hud.branch_up = _next_up
+		hud.branch_down = _next_down
 		hud.branch_choice = 0
 		_input_lock = 0.45
 
@@ -131,11 +160,54 @@ func _process(delta: float) -> void:
 	if _input_lock > 0.0:
 		_input_lock = maxf(0.0, _input_lock - delta)
 
-	if Input.is_action_just_pressed("insert_credit"):
+	var confirm := Input.is_action_just_pressed("fire_primary") or Input.is_action_just_pressed("pause_game")
+	var horizontal := int(Input.is_action_just_pressed("move_right")) - int(Input.is_action_just_pressed("move_left"))
+	var vertical := int(Input.is_action_just_pressed("move_down")) - int(Input.is_action_just_pressed("move_up"))
+	var coin := Input.is_action_just_pressed("insert_credit")
+	if GameState.demo:
+		_idle += delta
+		if confirm or coin or horizontal or vertical or Input.is_action_just_pressed("cycle_weapon") or Input.is_action_just_pressed("fire_bomb") or _idle >= 24.0:
+			_enter_title()
+			if coin:
+				GameState.add_credit()
+			return
+	if coin:
 		GameState.add_credit()
 
 	match _mode:
+		"results":
+			_result_timer -= delta
+			if _result_timer <= 0 or (confirm and _result_timer < 3.5):
+				_show_route()
+		"sound":
+			if horizontal or vertical:
+				hud.track = wrapi(hud.track+horizontal+vertical,0,AudioManager.TRACKS.size())
+				AudioManager.play_bgm(AudioManager.TRACKS[hud.track])
+			if confirm:
+				_enter_title()
+		"initials":
+			hud.cursor = wrapi(hud.cursor+horizontal,0,3)
+			if vertical:
+				hud.initials[hud.cursor] = char(wrapi(hud.initials.unicode_at(hud.cursor)-vertical,65,91))
+			if confirm:
+				GameState.register_score(hud.initials)
+				_mode = "records"
+				hud.mode = _mode
+		"records":
+			if confirm:
+				_enter_title()
 		"title":
+			_idle = 0.0 if horizontal or vertical or coin or confirm else _idle+delta
+			if _idle >= 16.0:
+				GameState.demo = true
+				_start_new_game()
+				player.invuln_timer = 999
+				return
+			if vertical:
+				_mode = "sound" if vertical < 0 else "records"
+				hud.mode = _mode
+				hud.track = 0
+				return
 			if Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right"):
 				GameState.difficulty_mode = 1 - GameState.difficulty_mode
 				GameState.save_hiscore()
@@ -151,6 +223,7 @@ func _process(delta: float) -> void:
 				hud.pause_index = 0
 				player.controls_enabled = false
 				get_tree().paused = true
+				AudioManager.pause_music(true)
 				return
 			if _hitstop_timer > 0.0:
 				_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
@@ -174,10 +247,10 @@ func _process(delta: float) -> void:
 
 		"paused":
 			if Input.is_action_just_pressed("move_up"):
-				hud.pause_index = (hud.pause_index + 4) % 5
+				hud.pause_index = (hud.pause_index + 6) % 7
 				AudioManager.play_sfx("hit")
 			elif Input.is_action_just_pressed("move_down"):
-				hud.pause_index = (hud.pause_index + 1) % 5
+				hud.pause_index = (hud.pause_index + 1) % 7
 				AudioManager.play_sfx("hit")
 			elif Input.is_action_just_pressed("pause_game"):
 				_resume_from_pause()
@@ -188,6 +261,7 @@ func _process(delta: float) -> void:
 			hud.continue_timer -= delta
 			if _input_lock <= 0.0 and (Input.is_action_just_pressed("fire_primary") or Input.is_action_just_pressed("pause_game")):
 				if GameState.continue_run():
+					AudioManager.resume_music()
 					AudioManager.play_sfx("powerup")
 					bullet_pool.clear_enemy_bullets(false)
 					player.reset_for_stage()
@@ -202,11 +276,15 @@ func _process(delta: float) -> void:
 
 		"gameover", "victory":
 			if _input_lock <= 0.0 and (Input.is_action_just_pressed("fire_primary") or Input.is_action_just_pressed("pause_game")):
-				_enter_title()
+				hud.initials = "AAA"
+				hud.cursor = 0
+				_mode = "initials" if GameState.records.size()<10 or GameState.score>GameState.records.back()[1] else "records"
+				hud.mode = _mode
 
 
 func _resume_from_pause() -> void:
 	get_tree().paused = false
+	AudioManager.pause_music(false)
 	_mode = "playing"
 	hud.mode = "playing"
 	player.controls_enabled = true
@@ -224,7 +302,16 @@ func _activate_pause_item() -> void:
 			GameState.scanlines_enabled = not GameState.scanlines_enabled
 			GameState.save_hiscore()
 		3:
-			_enter_title()
-		4:
+			GameState.speed_index = (GameState.speed_index+1)%3
 			GameState.save_hiscore()
+		4:
+			GameState.shake = not GameState.shake
+			GameState.save_hiscore()
+		5:
+			_enter_title()
+		6:
+			GameState.save_hiscore()
+			_mode = "quitting"
+			AudioManager.stop_all()
+			await get_tree().create_timer(0.25).timeout
 			get_tree().quit()

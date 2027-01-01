@@ -2,7 +2,7 @@
 """
 Asset generator for Abyssal Wing (Darius Gaiden-inspired Biomechanical Space Shmup).
 Generates crisp pixel-art PNG sprites (aligned with the Metallic Bio-Battleship concept)
-and lightweight 22.05 kHz mono WAV retro audio (Zuntata-inspired loops + arcade SFX).
+and lightweight 22.05 kHz mono WAV retro audio (arcade SFX).
 """
 
 import math
@@ -818,113 +818,6 @@ def make_sfx():
     save_wav(np.concatenate(parts), "sfx_zone_clear.wav")
 
 
-def midi_to_hz(m):
-    return 440.0 * (2.0 ** ((m - 69) / 12.0))
-
-
-def synth_loop(bpm, steps, bass_seq, lead_seq, arp_seq, name, intense=False):
-    step_dur = 60.0 / bpm / 4.0  # 16th notes
-    total_samples = int(round(steps * step_dur * SR))
-    buf = np.zeros(total_samples, dtype=np.float64)
-    rng = np.random.default_rng(2026)
-
-    for i in range(steps):
-        s0 = int(round(i * step_dur * SR))
-        s1 = int(round((i + 1) * step_dur * SR))
-        n = s1 - s0
-        if n <= 0:
-            continue
-        t = np.arange(n) / float(SR)
-
-        # Driving synth bass
-        bn = bass_seq[i % len(bass_seq)]
-        if bn > 0:
-            fb = midi_to_hz(bn)
-            ph = 2 * np.pi * fb * t
-            bass = (0.55 * np.sin(ph + 1.2 * np.sin(ph)) + 0.25 * np.sign(np.sin(ph))) * np.exp(-t * 9.5)
-            buf[s0:s1] += bass * (0.34 if intense else 0.28)
-
-        # Ethereal Zuntata FM lead
-        ln = lead_seq[i % len(lead_seq)]
-        if ln > 0:
-            fl = midi_to_hz(ln)
-            vib = 1.0 + 0.008 * np.sin(2 * np.pi * 6.0 * t)
-            ph = 2 * np.pi * fl * vib * t
-            lead = np.sin(ph + (2.0 if intense else 1.1) * np.sin(2.0 * ph)) * np.exp(-t * 5.2)
-            buf[s0:s1] += lead * 0.24
-
-        # Shimmering cosmic arpeggio
-        an = arp_seq[i % len(arp_seq)]
-        if an > 0:
-            fa = midi_to_hz(an)
-            arp = np.sin(2 * np.pi * fa * t) * np.exp(-t * 15.0)
-            buf[s0:s1] += arp * 0.14
-
-        # Percussion (kick on 0,4,8,12; snare on 4,12; hat on odd 16ths)
-        if i % 4 == 0:
-            kf = 125 * np.exp(-t * 36.0) + 42
-            kick = np.sin(2 * np.pi * np.cumsum(kf) / SR) * np.exp(-t * 22.0)
-            buf[s0:s1] += kick * 0.34
-        if i % 8 == 4:
-            sn = rng.uniform(-1, 1, n) * np.exp(-t * 28.0)
-            buf[s0:s1] += sn * (0.24 if intense else 0.16)
-        elif i % 2 == 1:
-            hh = rng.uniform(-1, 1, n) * np.exp(-t * 68.0)
-            buf[s0:s1] += hh * 0.08
-
-    # Gentle crossfade at loop seam so it loops click-free
-    fade = min(400, total_samples // 20)
-    ramp = np.linspace(0.0, 1.0, fade)
-    buf[:fade] *= ramp
-    buf[-fade:] *= ramp[::-1]
-    buf *= 0.85 / max(1e-6, np.max(np.abs(buf)))
-    save_wav(buf, name)
-
-
-def make_music():
-    # Title: atmospheric mysterious space-ocean pulse (D minor)
-    synth_loop(
-        bpm=112,
-        steps=64,
-        bass_seq=[38, 0, 38, 0, 41, 0, 45, 0, 36, 0, 36, 0, 40, 0, 43, 0],
-        lead_seq=[62, 0, 0, 65, 69, 0, 67, 0, 65, 0, 64, 0, 62, 0, 57, 0,
-                  62, 0, 0, 65, 72, 0, 70, 0, 69, 0, 67, 0, 64, 0, 0, 0],
-        arp_seq=[74, 77, 81, 77, 72, 76, 79, 76],
-        name="bgm_title.wav",
-        intense=False,
-    )
-
-    # Stage: Driving Darius Gaiden-style cosmic voyage (E minor / Phrygian tint)
-    synth_loop(
-        bpm=134,
-        steps=128,
-        bass_seq=[40, 40, 52, 40, 40, 40, 50, 40, 38, 38, 50, 38, 36, 36, 48, 39],
-        lead_seq=[
-            64, 0, 67, 0, 71, 0, 69, 67, 66, 0, 64, 0, 62, 0, 59, 0,
-            64, 0, 67, 0, 74, 0, 72, 71, 69, 0, 67, 0, 66, 0, 0, 0,
-            76, 0, 74, 0, 71, 0, 69, 0, 67, 0, 69, 0, 71, 0, 64, 0,
-            62, 0, 64, 0, 67, 0, 66, 0, 64, 0, 0, 0, 59, 0, 62, 0,
-        ],
-        arp_seq=[76, 79, 83, 88, 83, 79, 74, 79],
-        name="bgm_stage.wav",
-        intense=False,
-    )
-
-    # Boss: Relentless biomechanical battleship theme (F# minor / diminished tension)
-    synth_loop(
-        bpm=152,
-        steps=96,
-        bass_seq=[42, 42, 42, 45, 42, 42, 48, 45, 40, 40, 40, 43, 41, 41, 44, 41],
-        lead_seq=[
-            66, 0, 69, 72, 69, 0, 66, 0, 73, 0, 72, 69, 66, 0, 64, 0,
-            66, 0, 69, 73, 76, 0, 73, 0, 72, 69, 66, 64, 61, 0, 0, 0,
-        ],
-        arp_seq=[78, 81, 84, 81, 78, 81, 85, 84],
-        name="bgm_boss.wav",
-        intense=True,
-    )
-
-
 def make_contact_sheet():
     """Creates a preview contact sheet in scratch dir so we can visually inspect every sprite."""
     names = [
@@ -970,7 +863,6 @@ def main():
     make_orbs_and_missile()
     make_backgrounds()
     make_sfx()
-    make_music()
     make_contact_sheet()
     print("Generated all Abyssal Wing sprites and audio successfully!")
 

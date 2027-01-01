@@ -13,6 +13,7 @@ signal boss_defeated(boss_name: String)
 signal request_escort_spawn(pos: Vector2)
 
 const BOSS_FRAME_SIZES := {
+	"urchin": Vector2(140,86),
 	"coelacanth": Vector2(140.0, 86.0),
 	"leviathan": Vector2(146.0, 82.0),
 	"kraken": Vector2(136.0, 88.0),
@@ -92,8 +93,8 @@ func setup(zone_data: Dictionary) -> void:
 			t_off_bot = Vector2(-6.0, 32.0)
 
 	_turrets = [
-		{"offset": t_off_top, "hp": 180.0 * difficulty, "alive": true, "flash": 0.0, "cd": 1.1, "angle": PI},
-		{"offset": t_off_bot, "hp": 180.0 * difficulty, "alive": true, "flash": 0.0, "cd": 1.5, "angle": PI},
+		{"offset": t_off_top, "hp": 235.0 * difficulty, "alive": true, "flash": 0.0, "cd": 1.1, "angle": PI},
+		{"offset": t_off_bot, "hp": 235.0 * difficulty, "alive": true, "flash": 0.0, "cd": 1.5, "angle": PI},
 	]
 
 	GameState.boss_hud_updated.emit(true, boss_name, 1.0)
@@ -124,7 +125,11 @@ func check_bullet_hit(b_pos: Vector2, b_radius: float, dmg: float, is_wave: bool
 
 	var local := b_pos - global_position
 	if absf(local.x) < 56.0 and absf(local.y) < 30.0:
-		var mult := 1.25 if (local.x < -16.0 and absf(local.y) < 16.0) else 1.0
+		var mult := 1.10 if (local.x < -16.0 and absf(local.y) < 16.0) else 1.0
+		# Each intact gun covers 20% of the hull. The front stays vulnerable.
+		for gun in _turrets:
+			if gun.alive:
+				mult -= 0.20
 		if is_wave:
 			mult *= 1.06
 		take_damage(dmg * mult, b_pos)
@@ -144,6 +149,8 @@ func take_damage(dmg: float, _hit_pos: Vector2) -> void:
 
 	if _phase == 0 and ratio <= 0.55:
 		_phase = 1
+		if bullet_pool:
+			bullet_pool.spawn_explosion(global_position+Vector2(-15,-12), true)
 		if backdrop:
 			backdrop.set_boss_phase(1)
 			backdrop.add_shake(5.0)
@@ -152,6 +159,8 @@ func take_damage(dmg: float, _hit_pos: Vector2) -> void:
 		GameState.floating_text_requested.emit(global_position + Vector2(-36, -34), "PHASE 2!!", Color(1.0, 0.55, 0.20))
 	elif _phase == 1 and ratio <= 0.22:
 		_phase = 2
+		if bullet_pool:
+			bullet_pool.spawn_explosion(global_position+Vector2(-15,12), true)
 		if backdrop:
 			backdrop.set_boss_phase(2)
 			backdrop.add_shake(6.5)
@@ -194,7 +203,7 @@ func step(delta: float, player_node: Node2D) -> void:
 		return
 
 	if _state == "dying":
-		_dying_timer -= delta
+		_dying_timer -= delta * (0.45 if _dying_timer < 0.52 else 1.0)
 		_dying_boom_cd -= delta
 		position.x += 8.0 * delta
 		position.y += sin(_age * 32.0) * 22.0 * delta
@@ -225,7 +234,10 @@ func step(delta: float, player_node: Node2D) -> void:
 	var tx := _base_pos.x + sin(_age * 1.05 * p_mult) * 22.0
 	var ty := _base_pos.y + sin(_age * 1.65 * p_mult) * 44.0
 
-	if boss_type in ["leviathan", "lobster"]:
+	if boss_type == "urchin":
+		tx = 219 + 41*cos(_age*1.45)
+		ty = 120 + 49*sin(_age*1.1*p_mult)
+	elif boss_type in ["leviathan", "lobster"]:
 		_lunge_phase += delta * (1.2 + float(_phase) * 0.45)
 		var surge := maxf(0.0, sin(_lunge_phase) - 0.55) * 2.2
 		tx -= surge * 66.0
@@ -282,12 +294,22 @@ func step(delta: float, player_node: Node2D) -> void:
 
 func _execute_attack_pattern(p_pos: Vector2, eff: float) -> void:
 	var spd := (96.0 + eff * 25.0) * (1.0 + float(_phase) * 0.12)
-	var rate := (1.0 + float(_phase) * 0.24) * (1.18 if GameState.is_maniac() else 1.0)
+	var rate := (1.08 + float(_phase) * 0.27) * (1.18 if GameState.is_maniac() else 1.0)
 	var jaw := global_position + Vector2(-50.0, 2.0)
 	var aim := (p_pos - jaw).normalized()
 	_pattern_idx = (_pattern_idx + 1) % 4
 
 	match boss_type:
+		"urchin":
+			_attack_timer = 1.25 / rate
+			if _pattern_idx % 2 == 0:
+				for lane in range(5):
+					if lane != (int(_age)+_phase)%5:
+						bullet_pool.spawn_enemy_bullet(Vector2(position.x,44+lane*38),Vector2(-65,0),"mine",7)
+			else:
+				for i in range(9+_phase*2):
+					var angle := -1.2 + i*2.4/(8+_phase*2)
+					bullet_pool.spawn_enemy_bullet(jaw,aim.rotated(angle)*spd,"ring",3)
 		"coelacanth":
 			match _pattern_idx:
 				0:
@@ -452,6 +474,17 @@ func _draw() -> void:
 	var src := Rect2(float(frame) * _frame_size.x, 0.0, _frame_size.x, _frame_size.y)
 	var dst := Rect2(-(_frame_size * 0.5).floor(), _frame_size)
 	draw_texture_rect_region(_tex_sheet_3d, dst, src, tint)
+	# Paired armor shutters detach at 55% and 22%, exposing the reactor.
+	for side in [-1,1]:
+		var p := Vector2(-15,side*12)
+		draw_circle(p,7,Color("170e29"))
+		draw_circle(p,4+sin(_age*12),Color("ff4928"))
+		draw_circle(p,2,Color("fff498"))
+		if _phase < (1 if side < 0 else 2):
+			draw_rect(Rect2(p-Vector2(11,6),Vector2(22,12)),Color("273453"))
+			draw_rect(Rect2(p-Vector2(10,5),Vector2(20,3)),Color("97cbdb"))
+			for j in range(4):
+				draw_rect(Rect2(p+Vector2(j*4-7,0),Vector2(2,4)),Color("10182c"))
 
 	if _tex_turret:
 		var ts := _tex_turret.get_size()

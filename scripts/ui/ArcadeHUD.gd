@@ -14,6 +14,10 @@ var _tex_title_art: Texture2D
 var _time: float = 0.0
 
 var mode: String = "title"  # "title", "playing", "zone_select", "paused", "continue", "gameover", "victory"
+var bonus := 0
+var track := 0
+var cursor := 0
+var initials := "AAA"
 var pause_index: int = 0
 var continue_timer: float = 9.9
 
@@ -80,9 +84,9 @@ func _on_floating_text(pos: Vector2, txt: String, col: Color) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	if warning_timer > 0.0:
+	if mode == "playing" and warning_timer > 0.0:
 		warning_timer = maxf(0.0, warning_timer - delta)
-	if zone_banner_timer > 0.0:
+	if mode == "playing" and zone_banner_timer > 0.0:
 		zone_banner_timer = maxf(0.0, zone_banner_timer - delta)
 
 	for i in range(_popups.size() - 1, -1, -1):
@@ -120,6 +124,9 @@ func _draw_px_text(x: float, y: float, text: String, col: Color = Color.WHITE, s
 
 
 func _draw() -> void:
+	if mode in ["results","sound","initials","records"]:
+		_draw_panel()
+		return
 	# 1. Floating arcade score/powerup popups
 	for p in _popups:
 		var t := float(p["age"]) / float(p["dur"])
@@ -132,6 +139,10 @@ func _draw() -> void:
 	if mode != "title":
 		_draw_gameplay_hud()
 
+	if GameState.demo:
+		_draw_px_text(0,42,"DEMO   INSERT COIN",Color.GOLD,1,true)
+	elif mode == "playing" and GameState.chain >= 5:
+		_draw_px_text(242,29,"%03d X%d" % [GameState.chain,mini(5,1+int(GameState.chain/5))],Color.GOLD)
 	# 3. Zone Intro Banner
 	if mode == "playing" and zone_banner_timer > 0.0:
 		var env := clampf(minf(zone_banner_timer, 2.4 - zone_banner_timer) * 2.5, 0.0, 1.0)
@@ -205,7 +216,7 @@ func _draw_gameplay_hud() -> void:
 
 	# BOTTOM ROW 1: SHOT / BOMB / ARM compact 8-block arcade gauges
 	var y1 := VIEW_H - 22.0
-	_draw_gauge(6, y1, "S", GameState.shot_level, 8, Color(1.0, 0.84, 0.20), Color(1.0, 0.52, 0.16))
+	_draw_gauge(6, y1, "S", GameState.shot_level, 5, Color(1.0, 0.84, 0.20), Color(1.0, 0.52, 0.16))
 	_draw_gauge(86, y1, "B", GameState.bomb_level, 8, Color(1.0, 0.30, 0.22), Color(1.0, 0.46, 0.22))
 	var arm_col := GameState.get_shield_color()
 	arm_col.a = 1.0
@@ -233,7 +244,7 @@ func _draw_gameplay_hud() -> void:
 				draw_rect(Rect2(sx, y2 + 1.0, sw, 6.0), Color(0.18, 0.12, 0.22))
 	else:
 		var m_lbl := "MANIAC" if GameState.is_maniac() else "94-ARC"
-		_draw_px_text(6, y2, "WPN:" + GameState.get_shot_tier_name() + "  MODE:" + m_lbl, Color(0.66, 0.78, 0.94))
+		_draw_px_text(6, y2, "WPN:" + GameState.get_shot_tier_name() + " LV" + str(GameState.shot_level) + "  MODE:" + m_lbl, Color(0.66, 0.78, 0.94))
 
 
 func _draw_gauge(x: float, y: float, lbl: String, val: int, max_v: int, fill_c: Color, lbl_c: Color) -> void:
@@ -276,7 +287,7 @@ func _draw_title_screen() -> void:
 	draw_rect(Rect2(44, 65, 232, 1), Color(0.24, 0.88, 1.0))
 	_draw_px_text(0, 30, "ABYSSAL WING", Color(1.0, 0.26, 0.18), 2, true)
 	_draw_px_text(0, 29, "ABYSSAL WING", Color(1.0, 0.86, 0.26), 2, true)
-	_draw_px_text(0, 52, "1994 DARIUS GAIDEN TRIBUTE", Color(0.55, 0.95, 1.0), 1, true)
+	_draw_px_text(0, 52, "FM METAL EDITION  1994", Color(0.55, 0.95, 1.0), 1, true)
 
 	# Difficulty Mode Selector (Left/Right!)
 	var d_arc := Color(1.0, 0.90, 0.25) if GameState.difficulty_mode == 0 else Color(0.52, 0.56, 0.68)
@@ -285,10 +296,10 @@ func _draw_title_screen() -> void:
 	_draw_px_text(184, 173, (">MANIAC 90S<" if GameState.difficulty_mode == 1 else " MANIAC 90S "), d_man)
 
 	if int(_time * 3.0) % 2 == 0:
-		_draw_px_text(0, 190, "PRESS START OR FIRE", Color(1.0, 0.95, 0.40), 1, true)
+		_draw_px_text(0, 190, "INSERT COIN   PRESS START", Color(1.0, 0.95, 0.40), 1, true)
 
-	_draw_px_text(0, 206, "Z/A:FIRE  X/B:B.HOLE  C/L1:AUTO", Color(0.88, 0.92, 1.0), 1, true)
-	_draw_px_text(0, 220, "TAITO F3 STYLE  320X240 H700", Color(0.50, 0.74, 0.92), 1, true)
+	_draw_px_text(0, 206, "Z/A:FIRE  X/B:B.HOLE  C/L1:WPN", Color(0.88, 0.92, 1.0), 1, true)
+	_draw_px_text(0, 220, "UP SOUND TEST    DOWN TOP 10", Color(0.50, 0.74, 0.92), 1, true)
 
 
 func _draw_zone_select() -> void:
@@ -364,13 +375,15 @@ func _draw_route_box(rect: Rect2, head: String, zone_t: String, boss_s: String, 
 
 
 func _draw_pause_menu() -> void:
-	draw_rect(Rect2(60, 56, 200, 124), Color(0.03, 0.02, 0.10, 0.94))
-	draw_rect(Rect2(60, 56, 200, 124), Color(0.36, 0.88, 1.0), false, 1.0)
+	draw_rect(Rect2(60, 48, 200, 160), Color(0.03, 0.02, 0.10, 0.94))
+	draw_rect(Rect2(60, 48, 200, 160), Color(0.36, 0.88, 1.0), false, 1.0)
 	_draw_px_text(0, 66, "PAUSED", Color(1.0, 0.88, 0.26), 2, true)
 	var items: Array[String] = [
 		"RESUME",
 		"AUTO-FIRE:" + ("ON" if GameState.autofire_enabled else "OFF"),
 		"SCANLINES:" + ("ON" if GameState.scanlines_enabled else "OFF"),
+		"SPEED:%d" % (GameState.speed_index+1),
+		"SHAKE:" + ("ON" if GameState.shake else "OFF"),
 		"TITLE SCREEN",
 		"QUIT GAME",
 	]
@@ -395,7 +408,7 @@ func _draw_gameover_screen() -> void:
 	draw_rect(Rect2(44, 74, 232, 88), Color(1.0, 0.26, 0.22), false, 1.0)
 	_draw_px_text(0, 86, "GAME OVER", Color(1.0, 0.28, 0.22), 2, true)
 	_draw_px_text(0, 116, "SCORE %07d" % GameState.score, Color(1.0, 0.90, 0.35), 1, true)
-	_draw_px_text(0, 140, "PRESS FIRE FOR TITLE", Color(0.84, 0.94, 1.0), 1, true)
+	_draw_px_text(0, 140, "FIRE FOR RANKING", Color(0.84, 0.94, 1.0), 1, true)
 
 
 func _draw_victory_screen() -> void:
@@ -406,5 +419,35 @@ func _draw_victory_screen() -> void:
 	_draw_px_text(0, 98, "ROUTE:" + "-".join(GameState.visited_zones), Color(1.0, 0.68, 0.36), 1, true)
 	_draw_px_text(0, 118, "SCORE   %07d" % GameState.score, Color(0.96, 0.98, 1.0), 1, true)
 	_draw_px_text(0, 134, "HI-SCR  %07d" % GameState.hi_score, Color(1.0, 0.86, 0.30), 1, true)
-	_draw_px_text(0, 152, "28-ZONE DARIUS CAMPAIGN", Color(0.62, 0.82, 1.0), 1, true)
-	_draw_px_text(0, 172, "PRESS FIRE TO PLAY AGAIN", Color(0.70, 0.96, 1.0), 1, true)
+	_draw_px_text(0, 152, "FM METAL EDITION", Color(0.62, 0.82, 1.0), 1, true)
+	_draw_px_text(0, 172, "FIRE FOR RANKING", Color(0.70, 0.96, 1.0), 1, true)
+
+func _draw_panel() -> void:
+	draw_rect(Rect2(18,20,284,200),Color("070c21f2"))
+	draw_rect(Rect2(18,20,284,200),Color("42bdda"),false)
+	var titles := {"results":"ZONE CLEAR","sound":"SOUND TEST","initials":"YOUR NAME","records":"TOP 10"}
+	_draw_px_text(0,34,titles[mode],Color.GOLD,2,true)
+	var hint := "FIRE TO RETURN"
+	match mode:
+		"results":
+			_draw_px_text(0,76,"FORMATIONS  %02d" % GameState.formations,Color.CYAN,1,true)
+			_draw_px_text(0,96,"NO MISS  +50000" if GameState.deaths == 0 else "SHIPS LOST  %d" % GameState.deaths,Color.WHITE,1,true)
+			_draw_px_text(0,119,"BONUS  %06d" % bonus,Color.GOLD,1,true)
+			_draw_px_text(0,153,"%09d" % GameState.score,Color.WHITE,2,true)
+			hint = "FIRE TO ADVANCE"
+		"sound":
+			_draw_px_text(0,80,"<  %02d / 14  >" % (track+1),Color.CYAN,1,true)
+			_draw_px_text(0,108,AudioManager.NAMES[track],Color.WHITE,1,true)
+			_draw_px_text(0,151,"FM + PSG    LEFT / RIGHT",Color.GOLD,1,true)
+		"initials":
+			for i in range(3):
+				_draw_px_text(116+36*i,94,initials[i],Color.GOLD if i==cursor else Color.WHITE,2)
+			_draw_px_text(0,145,"ARROWS TO EDIT",Color.CYAN,1,true)
+			hint = "FIRE TO SAVE"
+		"records":
+			for i in range(10):
+				var entry := "---   ---------"
+				if i < GameState.records.size():
+					entry = "%s   %09d" % GameState.records[i]
+				_draw_px_text(0,61+i*13,"%02d   " % (i+1)+entry,Color.GOLD if i==0 else Color.WHITE,1,true)
+	_draw_px_text(0,202,hint,Color.CYAN,1,true)

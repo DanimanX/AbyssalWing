@@ -1,7 +1,9 @@
 extends Node
 
-## Lightweight retro audio manager with pooled SFX channels & click-free WAV looping.
+## Lightweight retro audio manager with pooled SFX channels & click-free Ogg looping.
 
+const TRACKS := ["title","stage1","stage2","stage3","stage4","stage5","stage6","stage7","warning","boss","final","ending","continue","clear"]
+const NAMES := ["ABYSSAL WING","STEEL HORIZON","CRIMSON CURRENT","MECHANICAL DEPTHS","NEON GRAVEYARD","LEVIATHAN RISING","BLACK OCEAN","LAST DIVE","PREDATOR WARNING","TITANIUM FANGS","BIOLOGICAL NIGHTMARE","OCEAN OF VICTORY","ONE MORE CREDIT","MISSION COMPLETE"]
 const SFX_CHANNELS := 10
 
 var _bgm_player: AudioStreamPlayer
@@ -53,38 +55,44 @@ func _preload_audio() -> void:
 		"player_die": "res://assets/audio/sfx_player_die.wav",
 		"zone_clear": "res://assets/audio/sfx_zone_clear.wav",
 	}
+	sfx_map["coin"] = "res://assets/audio/sfx_coin.wav"
+	for weapon in GameState.WEAPONS:
+		sfx_map[weapon] = "res://assets/audio/voice_%s.wav" % weapon.to_lower()
 	for key in sfx_map:
 		var path: String = sfx_map[key]
 		if ResourceLoader.exists(path):
 			_streams[key] = load(path)
 
-	var bgm_map := {
-		"title": "res://assets/audio/bgm_title.wav",
-		"stage": "res://assets/audio/bgm_stage.wav",
-		"stage_b": "res://assets/audio/bgm_stage_b.wav",
-		"boss": "res://assets/audio/bgm_boss.wav",
-	}
-	for key in bgm_map:
-		var path: String = bgm_map[key]
-		if ResourceLoader.exists(path):
-			var stream := load(path)
-			if stream is AudioStreamWAV:
-				var wav := stream.duplicate() as AudioStreamWAV
-				wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				wav.loop_begin = 0
-				wav.loop_end = int(wav.data.size() / 2)
-				_bgm_streams[key] = wav
-			else:
-				_bgm_streams[key] = stream
+	for key in TRACKS:
+		var stream := load("res://assets/audio/bgm_%s.ogg" % key) as AudioStreamOggVorbis
+		stream.loop = key not in ["clear", "warning", "continue"]
+		_bgm_streams[key] = stream
 
 
-func play_bgm(track_name: String) -> void:
+func play_bgm(track_name: String, offset := 0.0) -> void:
 	if track_name == _current_bgm and _bgm_player.playing:
 		return
 	_current_bgm = track_name
 	if _bgm_streams.has(track_name):
 		_bgm_player.stream = _bgm_streams[track_name]
-		_bgm_player.play()
+		_bgm_player.play(offset)
+
+
+var _resume_track := ""
+var _resume_position := 0.0
+
+
+func remember_music() -> void:
+	_resume_track = _current_bgm
+	_resume_position = _bgm_player.get_playback_position()
+
+
+func resume_music() -> void:
+	play_bgm(_resume_track, _resume_position)
+
+
+func pause_music(paused: bool) -> void:
+	_bgm_player.stream_paused = paused
 
 
 func stop_bgm() -> void:
@@ -93,8 +101,14 @@ func stop_bgm() -> void:
 		_bgm_player.stop()
 
 
-func _exit_tree() -> void:
+func stop_all() -> void:
 	stop_bgm()
+	for p in _sfx_players:
+		p.stop()
+
+
+func _exit_tree() -> void:
+	stop_all()
 	if is_instance_valid(_bgm_player):
 		_bgm_player.stream = null
 	for p in _sfx_players:

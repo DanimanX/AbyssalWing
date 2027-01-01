@@ -12,6 +12,7 @@ const OCEAN_STRIPS := 12
 var _tex_sky_city: Texture2D
 var _tex_ocean_pano: Texture2D
 
+var depth := 0.0
 var scroll_speed: float = 1.0
 var _time: float = 0.0
 var _palette_time: float = 0.0
@@ -90,6 +91,7 @@ func _ready() -> void:
 
 
 func set_zone(zone_id: String) -> void:
+	depth = 0.0
 	var zd := GameState.get_zone_data(zone_id)
 	_theme_id = int(zd.get("palette", 0))
 	_palette_time = fmod(float(int(zd.get("index", 0))) * 0.45, 3.0)
@@ -110,7 +112,8 @@ func set_boss_enraged(enraged: bool) -> void:
 
 
 func add_shake(amount: float) -> void:
-	_shake_intensity = maxf(_shake_intensity, amount)
+	if GameState.shake:
+		_shake_intensity = maxf(_shake_intensity, amount)
 
 
 func trigger_flash(alpha: float = 0.65) -> void:
@@ -212,7 +215,7 @@ func _draw() -> void:
 		for i in range(OCEAN_STRIPS):
 			var depth := float(i) / float(OCEAN_STRIPS - 1)
 			var strip_speed := 0.55 + depth * 2.25
-			var sx := floorf(fmod(_ocean_scroll * strip_speed, tw))
+			var sx := floorf(fposmod(_ocean_scroll * strip_speed + 3*sin(_time*3+i), tw))
 			var dst_y := HORIZON_Y + float(i) * strip_dst_h
 			var src_rect := Rect2(0.0, float(i) * strip_src_h, tw, strip_src_h)
 			var tint := ocean_far.lerp(ocean_near, depth)
@@ -221,5 +224,28 @@ func _draw() -> void:
 				draw_texture_rect_region(_tex_ocean_pano, Rect2(dx, dst_y, tw, strip_dst_h + 1.0), src_rect, tint)
 				dx += tw
 
+	# Two silhouette planes frame the playable corridor.
+	for layer in range(2):
+		var drift := int(_ocean_scroll * (0.65 + layer*1.6))
+		var style := (_theme_id + int(self.depth >= 0.5)) % 4
+		var ink := Color(0.025,0.035,0.105,0.45+layer*0.24)
+		for i in range(8):
+			var x := i*52 - drift%52 - 40
+			var h := 12 + ((i+drift/52)*17 + layer*11)%32
+			var y := 218 if layer else 156
+			match style:
+				0:
+					draw_rect(Rect2(x,y-h,13,h),ink)
+					draw_rect(Rect2(x-3,y-h,19,5),ink)
+				1:
+					draw_rect(Rect2(x,y-h,26,h),ink)
+					for j in range(3):
+						draw_rect(Rect2(x+3+j*7,y-h+4,3,2),Color(1,0.48,0.16,0.6))
+				2:
+					draw_colored_polygon(PackedVector2Array([Vector2(x,y),Vector2(x+15,y-h),Vector2(x+44,y)]),ink)
+				3:
+					draw_rect(Rect2(x,y-h,36,h),ink)
+					for j in range(3):
+						draw_rect(Rect2(x+j*13,y-h-6,9,6),ink)
 	if _flash_alpha > 0.01:
 		draw_rect(Rect2(0.0, 0.0, VIEW_W, VIEW_H), Color(1.0, 0.96, 0.92, _flash_alpha))

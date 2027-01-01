@@ -19,6 +19,10 @@ var active: bool = false
 var _zone_id: String = "A"
 var _zone_data: Dictionary = {}
 var _elapsed: float = 0.0
+# Opening, pursuit, armored line, midboss, solo, gauntlet and finale.
+const SETS := ["061036", "173416", "218742", "064913", "380794", "219835", "574895"]
+var _gate := 0
+var _formation: Dictionary = {}
 var _wave_cd: float = 0.9
 var _wave_index: int = 0
 var _midboss_spawned: bool = false
@@ -26,13 +30,20 @@ var _boss_phase: String = "waves"  # "waves", "warning", "boss", "cleared"
 var _warning_timer: float = 0.0
 var _active_boss: BioBoss = null
 
-var _orb_cycle: Array[String] = ["red", "blue", "green", "red", "blue", "red", "green", "gold"]
+const SUPPLIES := ["red", "green", "blue", "red", "green", "blue"]
+var _next_supply := 0.0
 var _orb_cursor: int = 0
 
 
 func start_zone(zone_id: String) -> void:
 	_zone_id = zone_id
 	_zone_data = GameState.get_zone_data(zone_id)
+	GameState.chain = 0
+	GameState.deaths = 0
+	GameState.formations = 0
+	_gate = 0
+	_orb_cursor = 0
+	_next_supply = 0.0
 	_elapsed = 0.0
 	_wave_cd = 0.85
 	_wave_index = 0
@@ -49,7 +60,7 @@ func start_zone(zone_id: String) -> void:
 		backdrop.scroll_speed = 1.0
 
 	GameState.boss_hud_updated.emit(false, "", 0.0)
-	AudioManager.play_bgm(str(_zone_data.get("bgm", "stage")))
+	AudioManager.play_bgm(str(_zone_data.get("bgm", "stage1")))
 
 
 func stop_all() -> void:
@@ -88,19 +99,29 @@ func step(delta: float) -> void:
 		_elapsed += delta
 		var dur := float(_zone_data["duration"])
 
-		if not _midboss_spawned and _elapsed >= dur * 0.48:
+		if not _midboss_spawned and _elapsed >= dur * 0.375:
 			_midboss_spawned = true
 			_spawn_enemy("midboss_hammerhead", Vector2(352.0, 120.0), "gold", 0.0)
 			# Classic 90s escort squad alongside the mid-boss!
 			_spawn_enemy("minnow", Vector2(368.0, 62.0), "", 0.0)
 			_spawn_enemy("minnow", Vector2(368.0, 178.0), "", PI)
-			_wave_cd = 3.4
+			_wave_cd = 5.0
 
+		if backdrop:
+			backdrop.depth = _elapsed/dur
+			backdrop.scroll_speed = 1.65 if _elapsed >= dur*0.5 else 1.0
+		# Five mine gates alternate safe lanes during the breakdown.
+		if _gate < 5 and _elapsed >= dur*(0.66 + _gate*0.035):
+			var lane := (2*_gate + int(_zone_data.index))%5
+			for row in range(7):
+				if row < lane or row > lane+2:
+					bullet_pool.spawn_enemy_bullet(Vector2(330,39+row*26),Vector2(-82,0),"mine",9)
+			_gate += 1
 		_wave_cd -= delta
-		if _wave_cd <= 0.0 and _elapsed < dur:
+		if _wave_cd <= 0.0 and _elapsed < dur - 2.0:
 			_spawn_next_wave()
 
-		if _elapsed >= dur and enemy_container.get_child_count() == 0:
+		if _elapsed >= dur:
 			_begin_boss_warning()
 
 	elif _boss_phase == "warning":
@@ -114,14 +135,30 @@ func step(delta: float) -> void:
 
 
 func _next_orb_color() -> String:
-	var col: String = _orb_cycle[_orb_cursor % _orb_cycle.size()]
+	# Reserve one carrier per window. Losing the carrier costs the pickup.
+	if _elapsed < _next_supply:
+		return ""
+	var limit := 4 if GameState.is_maniac() else 6
+	if _orb_cursor >= limit:
+		return ""
+	var col: String = SUPPLIES[_orb_cursor]
 	_orb_cursor += 1
+	_next_supply = _elapsed + (20.0 if GameState.is_maniac() else 14.0)
 	return col
 
 
 func _spawn_next_wave() -> void:
 	var eff := GameState.get_effective_difficulty(float(_zone_data["difficulty"]))
-	var pattern := _wave_index % 6
+	var progress := _elapsed / float(_zone_data.duration)
+	var section := int(progress*8.0)
+	var sequence: String = SETS[mini(6,section)]
+	var offset := int(_zone_data.index) * (section+1) + int(_zone_data.row_pos)
+	var pattern := int(sequence[(_wave_index + offset) % sequence.length()])
+	if _wave_index == 0 or _wave_index % 7 == 0:
+		pattern = 0
+	elif section == 7 and _wave_index % 2 == 0:
+		pattern = 5
+	_formation = {"left":0}
 	_wave_index += 1
 
 	match pattern:
@@ -179,10 +216,32 @@ func _spawn_next_wave() -> void:
 			_spawn_enemy("manta", Vector2(376.0, 96.0), "", 2.0)
 			_spawn_enemy("nautilus", Vector2(382.0, 152.0), "", 3.0)
 			_wave_cd = clampf(2.85 / sqrt(eff), 1.70, 2.9)
+		6:
+			for i in range(4):
+				_spawn_enemy("marlin", Vector2(336+i*34,70+26*i), _next_orb_color() if i==2 else "", i*0.65)
+			_wave_cd = 2.1
+		7:
+			for side in [-1,1]:
+				_spawn_enemy("crab", Vector2(340,120+side*57), _next_orb_color(), side)
+			_wave_cd = 2.8
+		8:
+			for i in range(3):
+				_spawn_enemy("squid", Vector2(336+i*38,64+i*54), _next_orb_color() if i==1 else "", i*PI)
+			_wave_cd = 2.6
+		9:
+			for i in range(3):
+				_spawn_enemy("ray", Vector2(332+i*44,55+65*i), _next_orb_color() if i==0 else "", i)
+			_wave_cd = 2.45
+	_formation = {}
+	if section == 7:
+		_wave_cd *= 0.85
 
 
 func _spawn_enemy(kind: String, pos: Vector2, orb: String, phase: float) -> void:
 	var e := BioEnemy.new()
+	if not _formation.is_empty():
+		e.formation = _formation
+		_formation.left += 1
 	e.bullet_pool = bullet_pool
 	e.setup(kind, pos, float(_zone_data["difficulty"]), orb, phase)
 	e.defeated.connect(_on_enemy_defeated)
@@ -190,6 +249,11 @@ func _spawn_enemy(kind: String, pos: Vector2, orb: String, phase: float) -> void
 
 
 func _on_enemy_defeated(enemy: BioEnemy, drop_orb: String) -> void:
+	if not enemy.formation.is_empty():
+		enemy.formation.left -= 1
+		if enemy.formation.left == 0:
+			GameState.formations += 1
+			GameState.add_score(2000,enemy.global_position,true)
 	if drop_orb != "":
 		var orb := PowerupOrb.new()
 		orb.setup(drop_orb, enemy.global_position)
@@ -198,17 +262,19 @@ func _on_enemy_defeated(enemy: BioEnemy, drop_orb: String) -> void:
 
 func _on_boss_escort_request(pos: Vector2) -> void:
 	if enemy_container.get_child_count() < 4:
-		_spawn_enemy("minnow", pos, "", randf_range(0.0, TAU))
+		_spawn_enemy("marlin" if _zone_data.round >= 3 else "minnow", pos, "", randf_range(0.0, TAU))
 
 
 func _begin_boss_warning() -> void:
 	_boss_phase = "warning"
 	_warning_timer = 3.0
+	for enemy in enemy_container.get_children():
+		enemy.queue_free()
+	bullet_pool.clear_enemy_bullets()
 	if backdrop:
 		backdrop.set_boss_alert(true)
 		backdrop.scroll_speed = 1.9
-	AudioManager.stop_bgm()
-	AudioManager.play_sfx("warning", 0.0, 1.5)
+	AudioManager.play_bgm("warning")
 	GameState.warning_triggered.emit(
 		str(_zone_data["boss_name"]),
 		str(_zone_data["boss_sub"])
@@ -220,7 +286,7 @@ func _spawn_boss() -> void:
 	if backdrop:
 		backdrop.set_boss_alert(false)
 		backdrop.scroll_speed = 1.35
-	AudioManager.play_bgm("boss")
+	AudioManager.play_bgm("final" if _zone_data.round == 7 else "boss")
 
 	var boss := BioBoss.new()
 	boss.bullet_pool = bullet_pool
@@ -240,8 +306,7 @@ func _on_boss_defeated(_boss_name: String) -> void:
 	for c in enemy_container.get_children():
 		if is_instance_valid(c):
 			c.queue_free()
-	AudioManager.stop_bgm()
-	AudioManager.play_sfx("zone_clear", 0.0, 1.0)
+	AudioManager.play_bgm("clear")
 	if backdrop:
 		backdrop.scroll_speed = 0.75
 	GameState.save_hiscore()
