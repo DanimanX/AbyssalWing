@@ -1,5 +1,11 @@
 # Abyssal Wing
 
+**[Jugar en el navegador](https://danimanx.github.io/AbyssalWing/)** · [Descargar la última versión](https://github.com/DanimanX/AbyssalWing/releases/latest)
+
+Usa un navegador con WebGL 2 y pulsa Enter o Z para empezar. Las flechas mueven la nave, X activa la bomba y C cambia el arma. También puedes usar un mando.
+
+Para jugar desde el ZIP web, extrae `AbyssalWing-Web.zip`, ejecuta `python3 -m http.server 8000` en la carpeta de `index.html` y abre [localhost:8000](http://localhost:8000). GitHub Actions despliega la versión de `main` en Pages e incluye el ZIP web en las nuevas versiones etiquetadas.
+
 **Abyssal Wing** es un *shoot-'em-up* espacial biomecánico de estilo **arcade japonés de 1994** inspirado en **Darius Gaiden**, desarrollado en **Godot 4 (`GL Compatibility / OpenGL ES 3.0`)** y diseñado desde cero para ejecutarse a **60 FPS constantes en consolas PortMaster con chipset Allwinner H700** (Anbernic RG35XX Plus/H/SP, RG34XX, RG40XX, RG28XX) y PC.
 
 <p align="center">

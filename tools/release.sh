@@ -32,6 +32,14 @@ templates=$HOME/.local/share/godot/export_templates/4.7.2.stable
 mkdir -p "$templates"
 unzip -qj "$work/templates.tpz" 'templates/*release*' 'templates/macos.zip' 'templates/version.txt' 'templates/android_debug.apk' -d "$templates"
 run --import
+web=$root/build/web
+mkdir -p "$web"
+run --export-release Web "$web/index.html"
+(
+  cd "$web"
+  for f in index.html index.js index.wasm index.pck; do test -s "$f"; done
+  zip -qr "$out/AbyssalWing-Web.zip" .
+)
 run --export-release 'Linux x86_64 Desktop' "$work/desktop/AbyssalWing.x86_64"
 run --export-release 'Linux ARM64' "$work/desktop/AbyssalWing.arm64"
 run --export-release 'Windows x86_64' "$work/desktop/AbyssalWing.exe"
@@ -55,6 +63,8 @@ run --export-pack 'Switch ARM64 PCK' "$nx/AbyssalWing.pck"
 (cd "$work" && zip -qr "$out/AbyssalWing-Switch-arm64-homebrew.zip" switch)
 
 cat > "$out/release-notes.md" <<'EOF'
+[Jugar en el navegador](https://danimanx.github.io/AbyssalWing/) · Para usar el ZIP web, extrae los archivos y sirve la carpeta por HTTP.
+
 FM Metal Edition • 28 zonas, siete jefes, ocho armas y 14 pistas.
 
 - PortMaster H700: extrae abyssalwing.zip en ports/.
