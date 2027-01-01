@@ -35,7 +35,11 @@ run --import
 run --export-release 'Linux x86_64 Desktop' "$work/desktop/AbyssalWing.x86_64"
 run --export-release 'Linux ARM64' "$work/desktop/AbyssalWing.arm64"
 run --export-release 'Windows x86_64' "$work/desktop/AbyssalWing.exe"
-run --export-release 'macOS x86_64' "$out/AbyssalWing-macOS-x86_64.zip"
+mac="$out/AbyssalWing-macOS-universal.zip"
+run --export-release 'macOS Universal' "$mac"
+unzip -p "$mac" '*/Contents/MacOS/*' > "$work/mac-bin"
+file "$work/mac-bin" | tee "$work/mac-arch"
+grep -q x86_64 "$work/mac-arch"
 cd "$work/desktop"
 file AbyssalWing.*
 chmod +x AbyssalWing.{arm64,x86_64}
@@ -72,7 +76,10 @@ fi
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER=${ANDROID_KEY_ALIAS:?}
 export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=${ANDROID_KEY_PASSWORD:?}
 cfg=$HOME/.config/godot/editor_settings-4.7.tres
-test -f "$cfg"
+if [[ ! -f $cfg ]]; then
+  mkdir -p "$(dirname "$cfg")"
+  printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$cfg"
+fi
 sed -i '/^export\/android\/\(android_sdk_path\|java_sdk_path\) =/d' "$cfg"
 printf '\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" >> "$cfg"
 apk=$out/AbyssalWing-Android-arm64.apk
